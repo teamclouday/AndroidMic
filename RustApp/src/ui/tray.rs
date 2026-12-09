@@ -51,7 +51,6 @@ impl Default for TrayMenuState {
 
 pub struct SystemTray {
     tray_icon: TrayIcon,
-    item_status: MenuItem,
     item_connect: MenuItem,
     item_disconnect: MenuItem,
 }
@@ -59,7 +58,6 @@ pub struct SystemTray {
 impl SystemTray {
     pub fn new() -> anyhow::Result<(SystemTray, UnboundedReceiverStream<SystemTrayMsg>)> {
         let item_show = MenuItem::new(fl!("tray_show_window"), true, None);
-        let item_status = MenuItem::new(fl!("state_disconnected"), false, None);
         let item_connect = MenuItem::new(fl!("tray_connect"), true, None);
         let item_disconnect = MenuItem::new(fl!("tray_disconnect"), true, None);
         let item_exit = MenuItem::new(fl!("tray_exit"), true, None);
@@ -71,7 +69,6 @@ impl SystemTray {
 
         let menu = Menu::with_items(&[
             &item_show,
-            &item_status,
             &item_connect,
             &item_disconnect,
             &PredefinedMenuItem::separator(),
@@ -108,7 +105,6 @@ impl SystemTray {
         Ok((
             SystemTray {
                 tray_icon,
-                item_status,
                 item_connect,
                 item_disconnect,
             },
@@ -117,8 +113,6 @@ impl SystemTray {
     }
 
     pub fn apply_state(&self, state: TrayMenuState) -> anyhow::Result<()> {
-        self.item_status.set_text(&state.status);
-        self.item_status.set_enabled(false);
         self.item_connect.set_enabled(state.connect_enabled);
         self.item_disconnect.set_text(state.stop_label);
         self.item_disconnect.set_enabled(state.stop_enabled);
