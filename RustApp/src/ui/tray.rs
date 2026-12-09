@@ -1,7 +1,8 @@
 use cosmic::iced::{futures::Stream, stream};
 use futures::SinkExt;
-use std::sync::Arc;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::mpsc;
+
+use crate::fl;
 
 #[derive(Debug, Clone)]
 pub enum SystemTrayMsg {
@@ -9,14 +10,10 @@ pub enum SystemTrayMsg {
     Connect,
     Disconnect,
     Exit,
+    Ready(mpsc::Sender<TrayMenuState>),
 }
 
-#[derive(Clone)]
-pub struct SystemTrayStream {
-    receiver: Arc<Mutex<mpsc::UnboundedReceiver<SystemTrayMsg>>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
     Connect,
     StopListening,
@@ -24,11 +21,78 @@ pub enum TrayAction {
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayMenuState {
     pub connect_enabled: bool,
     pub stop_enabled: bool,
     pub action: TrayAction,
+    pub status: String,
+    pub stop_label: String,
+}
+
+impl Default for TrayMenuState {
+    fn default() -> Self {
+        TrayMenuState {
+            connect_enabled: true,
+            stop_enabled: false,
+            action: TrayAction::None,
+            status: fl!("state_disconnected"),
+            stop_label: fl!("tray_disconnect"),
+        }
+    }
+}
+
+struct SystemTray {
+    // sub to backend
+    tx: mpsc::UnboundedSender<TrayMenuState>,
+    // backend to sub
+    rx: mpsc::UnboundedReceiver<SystemTrayMsg>,
+}
+
+pub fn sub() -> impl Stream<Item = SystemTrayMsg> {
+    stream::channel(
+        1,
+        |mut sender: futures::channel::mpsc::Sender<SystemTrayMsg>| async move {
+            let mut tray = match create_system_tray() {
+                Ok(tray) => tray,
+                Err(e) => {
+                    error!("tray {e}");
+                    return;
+                }
+            };
+
+            let (tx, mut rx) = mpsc::channel(5);
+
+            let _ = sender.send(SystemTrayMsg::Ready(tx)).await;
+
+            loop {
+                tokio::select! {
+                    msg = rx.recv() => {
+                        match msg {
+                            Some(state) => {
+                                let _ = tray.tx.send(state);
+                            }
+                            None => {
+                                debug!("tray channel closed");
+                                return;
+                            }
+                        }
+                    }
+                    msg = tray.rx.recv() => {
+                         match msg {
+                            Some(event) => {
+                                let _ = sender.send(event).await;
+                            }
+                            None => {
+                                debug!("tray channel closed");
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -135,36 +199,26 @@ mod tray_icon_backend {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
-pub use tray_icon_backend::SystemTray;
+#[cfg(target_os = "linux")]
+use ksni_backend::create_system_tray;
 
 #[cfg(target_os = "linux")]
 mod ksni_backend {
+    use futures::SinkExt;
     use ksni::TrayMethods;
     use ksni::menu::{MenuItem as MenuEntry, StandardItem};
-    use std::sync::Arc;
-    use tokio::sync::{Mutex, mpsc};
 
+    use tokio::sync::mpsc;
+
+    use crate::ui::tray::{SystemTray, TrayMenuState};
     use crate::{fl, utils::APP_ID};
 
-    use super::{SystemTrayMsg, SystemTrayStream};
-
-    enum TrayCommand {
-        MenuState {
-            status: String,
-            connect_enabled: bool,
-            stop_enabled: bool,
-            stop_label: String,
-        },
-    }
+    use super::SystemTrayMsg;
 
     struct KsniTray {
         event_sender: mpsc::UnboundedSender<SystemTrayMsg>,
         description: String,
-        status_label: String,
-        connect_enabled: bool,
-        stop_enabled: bool,
-        stop_label: String,
+        state: TrayMenuState,
     }
 
     impl KsniTray {
@@ -172,21 +226,9 @@ mod ksni_backend {
             let _ = self.event_sender.send(msg);
         }
 
-        fn apply(&mut self, cmd: TrayCommand) {
-            match cmd {
-                TrayCommand::MenuState {
-                    status,
-                    connect_enabled,
-                    stop_enabled,
-                    stop_label,
-                } => {
-                    self.description = format!("AndroidMic - {status}");
-                    self.status_label = status;
-                    self.connect_enabled = connect_enabled;
-                    self.stop_enabled = stop_enabled;
-                    self.stop_label = stop_label;
-                }
-            }
+        fn apply(&mut self, state: TrayMenuState) {
+            self.description = format!("AndroidMic - {}", state.status);
+            self.state = state;
         }
 
         fn icon_pixmap() -> Vec<ksni::Icon> {
@@ -196,7 +238,8 @@ mod ksni_backend {
                 .into_iter()
                 .filter_map(|size| {
                     let opt = resvg::usvg::Options::default();
-                    let tree = resvg::usvg::Tree::from_data(svg, &opt).ok()?;
+                    let resolver = resvg::usvg::Resolvers::default();
+                    let tree = resvg::usvg::Tree::from_data(svg, &opt, &resolver).ok()?;
                     let viewbox = tree.size();
 
                     let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)?;
@@ -211,7 +254,7 @@ mod ksni_backend {
 
                     let mut data = pixmap.data().to_vec();
                     // RGBA to ARGB32, network byte order
-                    for pixel in data.chunks_exact_mut(4) {
+                    for pixel in data.as_chunks_mut::<4>().0 {
                         pixel.rotate_right(1);
                     }
 
@@ -264,7 +307,7 @@ mod ksni_backend {
                 }
                 .into(),
                 StandardItem {
-                    label: self.status_label.clone(),
+                    label: self.state.status.clone(),
                     enabled: false,
                     activate: Box::new(|_this: &mut Self| {}),
                     ..Default::default()
@@ -272,14 +315,14 @@ mod ksni_backend {
                 .into(),
                 StandardItem {
                     label: fl!("tray_connect"),
-                    enabled: self.connect_enabled,
+                    enabled: self.state.connect_enabled,
                     activate: Box::new(|this: &mut Self| this.notify(SystemTrayMsg::Connect)),
                     ..Default::default()
                 }
                 .into(),
                 StandardItem {
-                    label: self.stop_label.clone(),
-                    enabled: self.stop_enabled,
+                    label: self.state.stop_label.clone(),
+                    enabled: self.state.stop_enabled,
                     activate: Box::new(|this: &mut Self| this.notify(SystemTrayMsg::Disconnect)),
                     ..Default::default()
                 }
@@ -295,101 +338,53 @@ mod ksni_backend {
         }
     }
 
-    pub struct SystemTray {
-        state_sender: mpsc::UnboundedSender<TrayCommand>,
-    }
+    pub fn create_system_tray() -> anyhow::Result<SystemTray> {
+        let (event_sender, event_receiver) = mpsc::unbounded_channel();
+        let (state_sender, mut state_receiver) = mpsc::unbounded_channel();
 
-    impl SystemTray {
-        pub fn new() -> anyhow::Result<(Self, SystemTrayStream)> {
-            let (event_sender, event_receiver) = mpsc::unbounded_channel();
-            let (state_sender, mut state_receiver) = mpsc::unbounded_channel();
+        // run the tray service on a dedicated thread with its own runtime
+        // so dbus calls never block the UI event loop
+        std::thread::Builder::new()
+            .name("tray".into())
+            .spawn(move || {
+                let rt = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt,
+                    Err(e) => {
+                        error!("failed to create tray runtime: {e}");
+                        return;
+                    }
+                };
 
-            // run the tray service on a dedicated thread with its own runtime
-            // so dbus calls never block the UI event loop
-            std::thread::Builder::new()
-                .name("tray".into())
-                .spawn(move || {
-                    let rt = match tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                    {
-                        Ok(rt) => rt,
+                rt.block_on(async move {
+                    let tray = KsniTray {
+                        event_sender,
+                        description: "AndroidMic".into(),
+                        state: TrayMenuState::default(),
+                    };
+
+                    let handle = match tray.spawn().await {
+                        Ok(handle) => handle,
                         Err(e) => {
-                            error!("failed to create tray runtime: {e}");
+                            error!("failed to create system tray: {e}");
                             return;
                         }
                     };
 
-                    rt.block_on(async move {
-                        let tray = KsniTray {
-                            event_sender,
-                            description: "AndroidMic".into(),
-                            status_label: fl!("state_disconnected"),
-                            connect_enabled: true,
-                            stop_enabled: false,
-                            stop_label: fl!("tray_disconnect"),
-                        };
-
-                        let handle = match tray.spawn().await {
-                            Ok(handle) => handle,
-                            Err(e) => {
-                                error!("failed to create system tray: {e}");
-                                return;
-                            }
-                        };
-
-                        while let Some(cmd) = state_receiver.recv().await {
-                            handle.update(|tray: &mut KsniTray| tray.apply(cmd)).await;
-                        }
-
-                        handle.shutdown().await;
-                    });
-                })
-                .map_err(|e| anyhow::anyhow!("failed to spawn tray thread: {e}"))?;
-
-            Ok((
-                Self { state_sender },
-                SystemTrayStream {
-                    receiver: Arc::new(Mutex::new(event_receiver)),
-                },
-            ))
-        }
-
-        pub fn update_menu_state(
-            &mut self,
-            status: &str,
-            connect_enabled: bool,
-            stop_enabled: bool,
-            stop_label: &str,
-        ) {
-            let _ = self.state_sender.send(TrayCommand::MenuState {
-                status: status.to_string(),
-                connect_enabled,
-                stop_enabled,
-                stop_label: stop_label.to_string(),
-            });
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-pub use ksni_backend::SystemTray;
-
-impl SystemTrayStream {
-    pub fn sub(self) -> impl Stream<Item = SystemTrayMsg> {
-        let receiver_arc = self.receiver.clone();
-
-        stream::channel(1, |mut sender| async move {
-            loop {
-                let mut receiver = receiver_arc.lock().await;
-                if let Some(msg) = receiver.recv().await {
-                    if sender.send(msg).await.is_err() {
-                        break;
+                    while let Some(state) = state_receiver.recv().await {
+                        handle.update(|tray: &mut KsniTray| tray.apply(state)).await;
                     }
-                } else {
-                    break;
-                }
-            }
+
+                    handle.shutdown().await;
+                });
+            })
+            .map_err(|e| anyhow::anyhow!("failed to spawn tray thread: {e}"))?;
+
+        Ok(SystemTray {
+            tx: state_sender,
+            rx: event_receiver,
         })
     }
 }
