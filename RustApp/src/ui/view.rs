@@ -23,6 +23,7 @@ use crate::{
         AppTheme, AudioEffect, AudioFormat, ChannelCount, ConnectionMode, DenoiseKind, SampleRate,
     },
     fl,
+    metrics::{MetricsSnapshot, SPIKE_THRESHOLD_MS},
     ui::message::MenuMsg,
     utils::APP,
     widget_icon_button, widget_icon_handle,
@@ -42,7 +43,11 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .height(Length::Fill)
                 .spacing(50)
                 .push(logs(app))
-                .push(wave(app)),
+                .push(wave(app))
+                .push_maybe(
+                    app.metrics_visible()
+                        .then(|| metrics_bar(&app.metrics_snapshot)),
+                ),
         )
         .push(
             column()
@@ -101,6 +106,75 @@ fn wave(app: &AppState) -> Element<'_, AppMsg> {
         .width(Length::Fill)
         .height(Length::FillPortion(1))
         .into()
+}
+
+fn metrics_bar(m: &MetricsSnapshot) -> Element<'_, AppMsg> {
+    if !m.has_data {
+        return container(text::caption(fl!("metrics_waiting")))
+            .width(Length::Fill)
+            .padding([6, 12])
+            .class(cosmic::theme::Container::Card)
+            .into();
+    }
+
+    let extra_ms = m.extra_buffer_ms();
+    let auto_margin = if extra_ms >= 1.0 {
+        format!(" ({} +{extra_ms:.0} ms)", fl!("metrics_auto_added"))
+    } else {
+        String::new()
+    };
+
+    let line1 = format!(
+        "{} {:.1} ms / {} {:.0} ms{auto_margin}  |  {} {:.1} ms",
+        fl!("metrics_buffered_audio"),
+        m.buffered_ms,
+        fl!("metrics_buffer_target"),
+        m.effective_target_ms,
+        fl!("metrics_buffer_silence"),
+        m.buffer_silence_ms,
+    );
+
+    let spike_rate = m.spikes.map_or(0.0, |spikes| spikes.per_sec);
+    let spike_details = m.spikes.map_or_else(String::new, |spikes| {
+        format!(
+            " ({} {:.1} ms / {} {:.1} ms)",
+            fl!("metrics_avg"),
+            spikes.avg_ms,
+            fl!("metrics_longest"),
+            spikes.max_ms,
+        )
+    });
+    let packet_gap = format!(
+        "{} {spike_rate:.1} {}{spike_details}",
+        fl!("metrics_packet_gap", threshold = SPIKE_THRESHOLD_MS),
+        fl!("metrics_per_sec"),
+    );
+    let line2 = match m.lost_packets {
+        Some(lost_packets) => format!("{packet_gap}  |  {}: {lost_packets}", fl!("metrics_lost")),
+        None => packet_gap,
+    };
+
+    tooltip(
+        container(
+            column()
+                .spacing(2)
+                .push(text::caption(line1))
+                .push(text::caption(line2)),
+        )
+        .width(Length::Fill)
+        .padding([6, 12])
+        .class(cosmic::theme::Container::Card),
+        container(text(format!(
+            "{}\n\n{}\n{}",
+            fl!("metrics_buffer_flow_tip"),
+            fl!("metrics_buffer_target_tip"),
+            fl!("metrics_buffer_silence_tip"),
+        )))
+        .max_width(360.0),
+        tooltip::Position::Top,
+    )
+    .class(cosmic::theme::Container::Tooltip)
+    .into()
 }
 
 fn audio(app: &AppState) -> Element<'_, AppMsg> {
@@ -547,6 +621,16 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                             .push(text(fl!("auto_connect")))
                             .push(horizontal_space())
                             .push(toggler(config.auto_connect).on_toggle(ConfigMsg::AutoConnect)),
+                    )
+                    .add(
+                        row()
+                            .align_y(Vertical::Center)
+                            .push(text(fl!("show_stream_metrics")))
+                            .push(horizontal_space())
+                            .push(
+                                toggler(config.show_stream_metrics)
+                                    .on_toggle(ConfigMsg::ShowStreamMetrics),
+                            ),
                     )
                     .add(
                         row()

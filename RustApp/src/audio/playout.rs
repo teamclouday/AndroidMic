@@ -28,6 +28,8 @@ use std::{
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::metrics::StreamMetrics;
+
 use super::AudioBytes;
 
 /// interpolation filter length, flat within 0.001 dB up to 20 kHz at 48 kHz
@@ -245,7 +247,7 @@ pub struct Playout {
     target: usize,
     max_excess: usize,
     stall_limit: usize,
-    playing: bool,
+    state: PlaybackState,
     /// frames played as silence because they arrived too late, they are dropped on arrival
     debt: usize,
     /// consecutive frames that were missing
@@ -274,6 +276,14 @@ pub struct Playout {
     frame: Vec<f32>,
     out_frame: Vec<f32>,
     stats: Stats,
+    metrics: Option<Arc<StreamMetrics>>,
+}
+
+#[derive(PartialEq, Eq)]
+enum PlaybackState {
+    Priming,
+    Playing,
+    Rebuffering,
 }
 
 #[derive(Default)]
@@ -291,6 +301,16 @@ impl Playout {
         channels: usize,
         sample_rate: u32,
         target_latency: Duration,
+    ) -> Self {
+        Self::with_metrics(reader, channels, sample_rate, target_latency, None)
+    }
+
+    pub fn with_metrics(
+        reader: PlayoutReader,
+        channels: usize,
+        sample_rate: u32,
+        target_latency: Duration,
+        metrics: Option<Arc<StreamMetrics>>,
     ) -> Self {
         let PlayoutReader { consumer, clock } = reader;
         let sr = sample_rate as f64;
@@ -321,7 +341,7 @@ impl Playout {
             target,
             max_excess: target.max(to_frames(MIN_MAX_EXCESS)).min(capacity - target),
             stall_limit: (2 * target).max(to_frames(STALL_LIMIT)),
-            playing: false,
+            state: PlaybackState::Priming,
             debt: 0,
             starved: 0,
             interp: Interpolator::new(channels),
@@ -340,6 +360,7 @@ impl Playout {
             frame: vec![0.0; channels],
             out_frame: vec![0.0; channels],
             stats: Stats::default(),
+            metrics,
         }
     }
 
@@ -357,15 +378,21 @@ impl Playout {
 
         let mut available = self.available();
 
-        if !self.playing {
+        if self.state != PlaybackState::Playing {
             if available < self.target {
                 data.fill(F::from_f32(0.0));
+                let silence_frames = if self.state == PlaybackState::Rebuffering {
+                    frames
+                } else {
+                    0
+                };
+                self.record_playout_metrics(silence_frames);
                 return;
             }
             // start exactly at the target latency, the drift estimate is kept
             self.skip(available - self.target);
             available = self.target;
-            self.playing = true;
+            self.state = PlaybackState::Playing;
             self.debt = 0;
             self.starved = 0;
             self.interp.reset();
@@ -392,9 +419,12 @@ impl Playout {
         let probing = self.since_start < self.probe;
         self.since_start += frames;
 
+        let late_frames_before = self.stats.late_frames;
+        let mut rebuffering_frames = 0;
         for out in data.chunks_exact_mut(channels) {
-            if !self.playing {
+            if self.state == PlaybackState::Rebuffering {
                 out.fill(F::from_f32(0.0));
+                rebuffering_frames += 1;
                 continue;
             }
 
@@ -410,7 +440,7 @@ impl Playout {
             }
         }
 
-        if probing && self.playing {
+        if probing && self.state == PlaybackState::Playing {
             // the level is lowest at the end of a callback, right before new audio comes in
             let level = self.available() as i64 - self.debt as i64;
             self.min_level = self.min_level.min(level);
@@ -428,9 +458,24 @@ impl Playout {
             }
         }
 
+        let late_frames = self.stats.late_frames - late_frames_before;
+        self.record_playout_metrics(late_frames + rebuffering_frames);
+
         self.stats.elapsed_frames += frames;
         if self.stats.elapsed_frames as f64 >= LOG_INTERVAL_S * self.sample_rate {
             self.log_stats();
+        }
+    }
+
+    fn record_playout_metrics(&self, silence_frames: usize) {
+        if let Some(metrics) = &self.metrics {
+            metrics.record_playout(
+                self.available(),
+                self.target,
+                self.target + self.extra,
+                silence_frames,
+                self.sample_rate,
+            );
         }
     }
 
@@ -512,7 +557,7 @@ impl Playout {
                 // the stream stopped, or keeps arriving slower than we can correct
                 if self.starved > self.stall_limit || self.debt > self.stall_limit {
                     // wait for the stream and buffer it again
-                    self.playing = false;
+                    self.state = PlaybackState::Rebuffering;
                     self.debt = 0;
                     self.starved = 0;
                     self.stats.restarts += 1;
@@ -908,6 +953,36 @@ mod tests {
         assert!(spread(before) < 0.2);
         assert!(spread(after) < 0.2);
         assert!((mean(before) - mean(after)).abs() < 0.1);
+    }
+
+    #[test]
+    fn measures_silence_during_buffer_shortages_after_playback_starts() {
+        let (mut writer, reader) = channel(960);
+        let metrics = Arc::new(StreamMetrics::new(false));
+        let mut playout = Playout::with_metrics(
+            reader,
+            1,
+            SR,
+            Duration::from_millis(1),
+            Some(metrics.clone()),
+        );
+
+        let mut callback = [0.0f32; 480];
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 0.0);
+
+        for _ in 0..48 {
+            writer.producer.push(0.5).unwrap();
+        }
+        writer.commit(48);
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 9.0);
+
+        playout.fill(&mut vec![0.0f32; SR as usize]);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 1_000.0);
+
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 10.0);
     }
 
     #[test]

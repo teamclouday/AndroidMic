@@ -76,3 +76,18 @@ stereo = Stereo
 
 clear_logs = Clear logs
 target_latency = Jitter buffer
+
+show_stream_metrics = Show connection monitor
+metrics_buffer_flow_tip = Your phone records continuously and sends audio in chunks. The queued audio drops as the computer plays it and rises when a new chunk arrives.
+metrics_buffer_target_tip = You can adjust the buffer target in Settings. A higher target handles uneven delivery better and adds playback delay.
+metrics_buffer_silence_tip = Silence inserted when the buffer ran low since the last refresh.
+metrics_waiting = Waiting for audio stream...
+metrics_buffered_audio = Audio queued
+metrics_buffer_target = Buffer target
+metrics_auto_added = auto
+metrics_packet_gap = App packet arrival gap > { $threshold } ms:
+metrics_avg = avg
+metrics_longest = max
+metrics_lost = Lost packets
+metrics_buffer_silence = Silence inserted
+metrics_per_sec = /s
