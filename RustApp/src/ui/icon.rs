@@ -55,7 +55,8 @@ macro_rules! tray_icon {
     ($name:literal, $width:expr, $height:expr) => {{
         let svg = include_bytes!(concat!("../../res/icons/", $name, ".svg"));
         let opt = resvg::usvg::Options::default();
-        let tree = resvg::usvg::Tree::from_data(svg, &opt).unwrap();
+        let resolver = resvg::usvg::Resolvers::default();
+        let tree = resvg::usvg::Tree::from_data(svg, &opt, &resolver).unwrap();
         let viewbox = tree.size();
 
         let mut pixmap = resvg::tiny_skia::Pixmap::new($width, $height).unwrap();

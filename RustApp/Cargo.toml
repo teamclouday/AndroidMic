@@ -83,7 +83,7 @@ directories = "6"
 prost = "0.14"
 tokio-util = { version = "0.7", features = ["codec", "net"] }
 chrono = "0.4"
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "772881a0d21aa7b445e503d3dbe67ab8ceacc2d2", default-features = false, features = [
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "6c38f9e5b6f539dddf3ebe48cec9abad680fafb2", default-features = false, features = [
     "winit",
     "wgpu",
     "tokio",
@@ -158,3 +158,9 @@ debug = true
 
 # [patch."crates-io"]
 # ringbuffer = { git = "https://github.com/cdellacqua/ringbuffer.rs.git", rev = "134b0641a28099df1668d5faae13773e0847b2dd" }
+
+# [patch."https://github.com/pop-os/libcosmic.git"]
+# libcosmic = { path = "../../libcosmic" }
+
+# [patch."https://github.com/pop-os/libcosmic.git"]
+# iced = { git = "https://github.com/wiiznokes/libcosmic", rev = "253f755c23ea035f2fcd2f63d4795d51893f94ff" }
