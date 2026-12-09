@@ -73,3 +73,18 @@ stereo = 立体声
 
 clear_logs = 清空日志
 target_latency = 抖动缓冲
+
+show_stream_metrics = 显示连接状态监控
+metrics_buffer_flow_tip = 手机持续录音，分段发给电脑。待播音频会随播放减少，收到新一段时增加。
+metrics_buffer_target_tip = 缓冲目标可在设置中调整。目标越大，越能应对网络波动，播放延迟也越高。
+metrics_buffer_silence_tip = 补静音是上次刷新以来因缓冲不足填入的静音时长。
+metrics_waiting = 等待音频流...
+metrics_buffered_audio = 待播音频
+metrics_buffer_target = 缓冲目标
+metrics_auto_added = 自动
+metrics_packet_gap = 应用收包间隔 > { $threshold } ms：
+metrics_avg = 平均
+metrics_longest = 最长
+metrics_lost = 丢包
+metrics_buffer_silence = 补静音
+metrics_per_sec = 次/秒

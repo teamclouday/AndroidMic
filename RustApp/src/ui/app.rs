@@ -1,6 +1,8 @@
 use std::{
     fmt::{Debug, Display},
     net::{IpAddr, Ipv4Addr},
+    sync::Arc,
+    time::Duration,
 };
 
 use cpal::{
@@ -36,7 +38,9 @@ use crate::{
     config::{
         AppTheme, AudioFormat, ChannelCount, Config, ConnectionMode, NetworkAdapter, SampleRate,
     },
-    fl, single_instance,
+    fl,
+    metrics::{MetricsSnapshot, StreamMetrics},
+    single_instance,
     streamer::{self, ConnectOption, DEFAULT_PC_PORT, StreamerCommand, StreamerMsg},
     ui::view::{SCROLLABLE_ID, about_window},
     utils::APP_ID,
@@ -107,6 +111,7 @@ fn get_audio_devices(audio_host: &Host) -> Vec<AudioDevice> {
 /// capacity of the buffer between the network and the player, the player keeps
 /// the actual latency at `Config::target_latency_ms`
 const SHARED_BUF_SIZE_S: f32 = 2.;
+const METRICS_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectionState {
@@ -158,6 +163,8 @@ pub struct AppState {
     pub audio_device: Option<cpal::Device>,
     pub audio_stream: Option<Stream>,
     pub audio_wave: AudioWave,
+    pub stream_metrics: Option<Arc<StreamMetrics>>,
+    pub metrics_snapshot: MetricsSnapshot,
     pub connection_state: ConnectionState,
     pub network_adapters: Vec<NetworkAdapter>,
     pub network_adapter: Option<NetworkAdapter>,
@@ -188,13 +195,15 @@ impl AppState {
         }
         let (producer, consumer) = playout::channel(self.get_shared_buf_size());
         let config = self.config.data().clone();
+        let metrics = self.stream_metrics.clone();
 
-        match self.create_audio_stream(consumer, true) {
+        match self.create_audio_stream(consumer, true, metrics.clone()) {
             Ok(audio_config) => {
                 self.send_command(StreamerCommand::ReconfigureStream {
                     buff: producer,
                     audio_params: AudioProcessParams::new(audio_config, config),
                     is_window_visible: self.main_window.is_some(),
+                    metrics,
                 });
 
                 Task::none()
@@ -226,8 +235,11 @@ impl AppState {
     fn connect(&mut self) -> Task<AppMsg> {
         let config = self.config.data().clone();
         let (producer, consumer) = playout::channel(self.get_shared_buf_size());
+        let metrics = Some(Arc::new(StreamMetrics::new(
+            config.connection_mode == ConnectionMode::Udp,
+        )));
 
-        let audio_config = match self.create_audio_stream(consumer, false) {
+        let audio_config = match self.create_audio_stream(consumer, false, metrics.clone()) {
             Ok(audio_config) => audio_config,
             Err(e) => {
                 error!("failed to start audio stream: {e}");
@@ -268,6 +280,8 @@ impl AppState {
         };
 
         self.connection_state = ConnectionState::WaitingOnStatus;
+        self.stream_metrics = metrics.clone();
+        self.metrics_snapshot = MetricsSnapshot::default();
         self.sync_tray();
 
         self.send_command(StreamerCommand::Connect {
@@ -275,6 +289,7 @@ impl AppState {
             buff: producer,
             audio_params: AudioProcessParams::new(audio_config, config),
             is_window_visible: self.main_window.is_some(),
+            metrics,
         });
 
         Task::none()
@@ -285,6 +300,8 @@ impl AppState {
         self.connection_state = ConnectionState::Default;
         self.audio_stream = None;
         self.audio_wave.clear();
+        self.stream_metrics = None;
+        self.metrics_snapshot = MetricsSnapshot::default();
 
         self.sync_tray();
 
@@ -316,6 +333,21 @@ impl AppState {
         }
     }
 
+    pub(super) fn metrics_visible(&self) -> bool {
+        self.config.data().show_stream_metrics
+            && self.connection_state == ConnectionState::Connected
+            && self.main_window.is_some()
+    }
+
+    fn start_metrics_window(&mut self) {
+        self.metrics_snapshot = MetricsSnapshot::default();
+        if self.metrics_visible()
+            && let Some(metrics) = &self.stream_metrics
+        {
+            metrics.start_window();
+        }
+    }
+
     fn open_main_window(&mut self) -> Task<AppMsg> {
         let mut commands = Vec::new();
         let settings = window::Settings {
@@ -332,6 +364,7 @@ impl AppState {
         commands.push(self.set_window_title(fl!("main_window_title"), window_id));
 
         self.main_window = Some(CustomWindow { window_id });
+        self.start_metrics_window();
 
         Task::batch(commands)
     }
@@ -449,6 +482,8 @@ impl Application for AppState {
             audio_host,
             audio_devices,
             audio_wave: AudioWave::new(),
+            stream_metrics: None,
+            metrics_snapshot: MetricsSnapshot::default(),
             connection_state: ConnectionState::Default,
             network_adapters,
             network_adapter,
@@ -544,6 +579,8 @@ impl Application for AppState {
                     self.connection_state = ConnectionState::Default;
                     self.audio_stream = None;
                     self.audio_wave.clear();
+                    self.stream_metrics = None;
+                    self.metrics_snapshot = MetricsSnapshot::default();
                     self.sync_tray();
                     return self.add_log(&e);
                 }
@@ -552,6 +589,7 @@ impl Application for AppState {
                         error!("{e}");
                     }
                     self.audio_wave.clear();
+                    self.metrics_snapshot = MetricsSnapshot::default();
 
                     self.connection_state = ConnectionState::Listening;
                     self.sync_tray();
@@ -561,6 +599,8 @@ impl Application for AppState {
                     }
                 }
                 StreamerMsg::Connected { ip, port, mode: _ } => {
+                    self.connection_state = ConnectionState::Connected;
+                    self.start_metrics_window();
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
                     }
@@ -583,7 +623,6 @@ impl Application for AppState {
                             });
                     }
 
-                    self.connection_state = ConnectionState::Connected;
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("connected on {ip}:{port}");
@@ -766,6 +805,10 @@ impl Application for AppState {
                 ConfigMsg::TargetLatencyApply => {
                     return self.update_audio_stream();
                 }
+                ConfigMsg::ShowStreamMetrics(enabled) => {
+                    self.config.update(|s| s.show_stream_metrics = enabled);
+                    self.start_metrics_window();
+                }
                 ConfigMsg::DeNoiseKind(denoise_kind) => {
                     self.config.update(|c| c.denoise_kind = denoise_kind);
                     return self.update_audio_stream();
@@ -910,6 +953,13 @@ impl Application for AppState {
                     return Task::batch(vec![command, self.update_audio_stream()]);
                 }
             }
+            AppMsg::TickMetrics => {
+                if self.metrics_visible()
+                    && let Some(metrics) = &self.stream_metrics
+                {
+                    self.metrics_snapshot = metrics.take_snapshot();
+                }
+            }
             AppMsg::Exit => {
                 return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
             }
@@ -952,6 +1002,12 @@ impl Application for AppState {
                 "system-tray",
                 system_tray_stream.clone().sub().map(AppMsg::SystemTray),
             ));
+        }
+
+        if self.metrics_visible() {
+            subscriptions.push(
+                cosmic::iced::time::every(METRICS_REFRESH_INTERVAL).map(|_| AppMsg::TickMetrics),
+            );
         }
 
         Subscription::batch(subscriptions)

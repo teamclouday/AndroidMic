@@ -1,9 +1,12 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::bail;
 use cpal::traits::DeviceTrait;
 
-use crate::config::{AudioFormat, ChannelCount, SampleRate};
+use crate::{
+    config::{AudioFormat, ChannelCount, SampleRate},
+    metrics::StreamMetrics,
+};
 
 use super::{
     AudioBytes, AudioPacketFormat,
@@ -15,6 +18,7 @@ pub fn create_audio_stream(
     config: AudioPacketFormat,
     consumer: PlayoutReader,
     target_latency: Duration,
+    metrics: Option<Arc<StreamMetrics>>,
 ) -> anyhow::Result<(cpal::Stream, AudioPacketFormat)> {
     let audio_format = config.audio_format.clone();
     let sample_rate = config.sample_rate.to_number();
@@ -57,11 +61,21 @@ pub fn create_audio_stream(
 
     // create stream config
     let stream: cpal::Stream = match audio_format {
-        AudioFormat::I16 => build_output_stream::<i16>(device, config, consumer, target_latency),
-        AudioFormat::I24 => build_output_stream::<f32>(device, config, consumer, target_latency),
-        AudioFormat::I32 => build_output_stream::<i32>(device, config, consumer, target_latency),
-        AudioFormat::U8 => build_output_stream::<u8>(device, config, consumer, target_latency),
-        AudioFormat::F32 => build_output_stream::<f32>(device, config, consumer, target_latency),
+        AudioFormat::I16 => {
+            build_output_stream::<i16>(device, config, consumer, target_latency, metrics)
+        }
+        AudioFormat::I24 => {
+            build_output_stream::<f32>(device, config, consumer, target_latency, metrics)
+        }
+        AudioFormat::I32 => {
+            build_output_stream::<i32>(device, config, consumer, target_latency, metrics)
+        }
+        AudioFormat::U8 => {
+            build_output_stream::<u8>(device, config, consumer, target_latency, metrics)
+        }
+        AudioFormat::F32 => {
+            build_output_stream::<f32>(device, config, consumer, target_latency, metrics)
+        }
     }?;
 
     // convert stream config to AudioPacketFormat
@@ -89,15 +103,17 @@ fn build_output_stream<F>(
     config: cpal::StreamConfig,
     consumer: PlayoutReader,
     target_latency: Duration,
+    metrics: Option<Arc<StreamMetrics>>,
 ) -> anyhow::Result<cpal::Stream, cpal::Error>
 where
     F: cpal::SizedSample + AudioBytes + 'static,
 {
-    let mut playout = Playout::new(
+    let mut playout = Playout::with_metrics(
         consumer,
         config.channels as usize,
         config.sample_rate,
         target_latency,
+        metrics,
     );
 
     device.build_output_stream(
