@@ -37,7 +37,7 @@ excluded_libraries = [
     "libasound*",
     "libpulse*",
     "libjack*",
-    "libspa-*"
+    "libspa-*",
 ]
 
 [lints.rust]
@@ -110,21 +110,20 @@ speexdsp = { git = "https://github.com/wiiznokes/speexdsp-rs-fork", branch = "he
 fslock = "0.2"
 interprocess = { version = "2", features = ["tokio"] }
 async-stream = "0.3"
-itertools = "0.15"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "chrono"] }
+tracing-subscriber = { version = "0.3", features = [
+    "env-filter",
+    "fmt",
+    "chrono",
+] }
 tracing-appender = "0.2"
 file-rotate = "0.9"
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+tokio-stream = "0.1"
 
 
 [target.'cfg(target_os = "windows")'.dependencies]
 mslnk = "0.1"
-
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-tray-icon = "0.28"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-ksni = "0.3"
 
 [build-dependencies]
 prost-build = "0.14"

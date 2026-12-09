@@ -7,10 +7,9 @@ use cpal::{
     Device, Host,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use futures::executor::block_on;
 use local_ip_address::list_afinet_netifas;
 use notify_rust::Notification;
-use tokio::sync::mpsc::{self, Sender};
+use tokio::sync::mpsc::Sender;
 
 use cosmic::{
     Application, ApplicationExt, Element,
@@ -39,7 +38,7 @@ use crate::{
     fl, single_instance,
     streamer::{self, ConnectOption, DEFAULT_PC_PORT, StreamerCommand, StreamerMsg},
     ui::{
-        tray,
+        tray::SystemTray,
         view::{SCROLLABLE_ID, about_window},
     },
     utils::APP_ID,
@@ -188,7 +187,7 @@ pub struct AppState {
     pub about_window: Option<CustomWindow>,
     pub logs: Vec<markdown::Item>,
     log_path: String,
-    pub system_tray: Option<mpsc::Sender<TrayMenuState>>,
+    pub system_tray: Option<SystemTray>,
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
 }
@@ -316,11 +315,11 @@ impl AppState {
 
     /// Sync the tray menu with `connection_state`, the single source of truth
     /// shared with the main window.
-    fn sync_tray(&mut self) {
+    fn sync_tray(&self) {
         let menu_state = tray_menu_state(self.connection_state);
 
-        if let Some(system_tray) = self.system_tray.as_mut()
-            && let Err(e) = block_on(system_tray.send(menu_state))
+        if let Some(system_tray) = &self.system_tray
+            && let Err(e) = system_tray.apply_state(menu_state)
         {
             error!("{e}");
         }
@@ -430,6 +429,21 @@ impl Application for AppState {
 
         let mut commands = Vec::new();
 
+        let system_tray = match SystemTray::new() {
+            Ok((tray, tray_stream)) => {
+                let stream = cosmic::Task::stream(tray_stream)
+                    .map(|m| cosmic::Action::App(AppMsg::SystemTray(m)));
+
+                commands.push(stream);
+
+                Some(tray)
+            }
+            Err(e) => {
+                error!("can't create system tray {e}");
+                None
+            }
+        };
+
         let config = flags.config.data().clone();
         let mut app = Self {
             core,
@@ -451,7 +465,7 @@ impl Application for AppState {
             about_window: None,
             logs: Vec::new(),
             log_path: flags.log_path.clone(),
-            system_tray: None,
+            system_tray,
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
         };
@@ -889,9 +903,6 @@ impl Application for AppState {
                 }
                 SystemTrayMsg::Connect => return self.connect(),
                 SystemTrayMsg::Disconnect => return self.disconnect(),
-                SystemTrayMsg::Ready(sender) => {
-                    self.system_tray.replace(sender);
-                }
             },
             AppMsg::ShowWindow => {
                 if let Some(main_window) = &self.main_window {
@@ -941,10 +952,7 @@ impl Application for AppState {
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        let subscriptions = vec![
-            Subscription::run(|| streamer::sub().map(AppMsg::Streamer)),
-            Subscription::run(|| tray::sub().map(AppMsg::SystemTray)),
-        ];
+        let subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
 
         Subscription::batch(subscriptions)
     }
