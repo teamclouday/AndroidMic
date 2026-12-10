@@ -246,6 +246,7 @@ pub enum ConnectionMode {
     Adb,
     #[cfg(feature = "usb")]
     Usb,
+    Quic,
 }
 
 #[derive(
