@@ -287,6 +287,7 @@ impl AppState {
             ConnectionMode::Adb => ConnectOption::Adb { port: config.port },
             #[cfg(feature = "usb")]
             ConnectionMode::Usb => ConnectOption::Usb,
+            ConnectionMode::Quic => ConnectOption::Quic,
         };
 
         self.connection_state = ConnectionState::WaitingOnStatus;

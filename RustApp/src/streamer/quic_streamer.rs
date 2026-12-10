@@ -10,8 +10,11 @@ use iroh::{
 };
 
 use crate::{
-    audio::process::ProcessCache, config::{AudioFormat, ConnectionMode}, streamer::{
-        AudioPacketMessage, CHECK_2, WriteError, message::{AudioPacketMessageOrdered, MessageWrapper, message_wrapper::Payload},
+    audio::process::ProcessCache,
+    config::{AudioFormat, ConnectionMode},
+    streamer::{
+        AudioPacketMessage, CHECK_2, WriteError,
+        message::{AudioPacketMessageOrdered, MessageWrapper, message_wrapper::Payload},
     },
 };
 
@@ -28,7 +31,7 @@ const SEQUENCE_RESTART_GAP: u32 = 100;
 /// Don't try to fill gaps bigger than this number of packets with silence.
 const MAX_LOST_PACKETS: u32 = 50;
 
-pub struct IrohStreamer {
+pub struct QuicStreamer {
     endpoint: Endpoint,
     connection: Option<Connection>,
     stream_config: AudioStream,
@@ -38,7 +41,7 @@ pub struct IrohStreamer {
     process_cache: ProcessCache,
 }
 
-impl IrohStreamer {
+impl QuicStreamer {
     pub async fn new(stream_config: AudioStream) -> Result<Self, ConnectError> {
         let endpoint = Endpoint::builder(presets::N0)
             .alpns(vec![ALPN.to_vec()])
@@ -220,13 +223,15 @@ impl IrohStreamer {
     }
 }
 
-impl StreamerTrait for IrohStreamer {
+impl StreamerTrait for QuicStreamer {
     fn reconfigure_stream(&mut self, stream_config: AudioStream) {
         self.stream_config = stream_config;
         self.process_cache.clear();
     }
 
     fn status(&self) -> StreamerMsg {
+        info!("endpoint id: {}", self.endpoint_id());
+        info!("adrr: {:?}", self.endpoint_addr());
         if self.is_listening {
             StreamerMsg::Listening {
                 ip: None,

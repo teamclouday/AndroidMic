@@ -1,6 +1,7 @@
 use anyhow::Result;
 use enum_dispatch::enum_dispatch;
 use prost::DecodeError;
+use quic_streamer::QuicStreamer;
 use rtrb::chunks::ChunkError;
 use std::{fmt::Debug, io};
 use tcp_streamer::TcpStreamer;
@@ -13,10 +14,10 @@ mod adb_streamer;
 use adb_streamer::AdbStreamer;
 
 mod message;
+mod quic_streamer;
 mod streamer_runner;
 mod tcp_streamer;
 mod udp_streamer;
-mod quic_streamer;
 
 #[cfg(feature = "usb")]
 mod usb;
@@ -89,6 +90,7 @@ enum Streamer {
     UdpStreamer,
     #[cfg(feature = "usb")]
     UsbStreamer,
+    QuicStreamer,
     DummyStreamer,
 }
 

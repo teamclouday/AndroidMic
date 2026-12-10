@@ -267,7 +267,13 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     {
                         Option::<Element<AppMsg>>::None
                     }
-                }),
+                })
+                .push(radio(
+                    text(fl!("connection_quic")),
+                    &ConnectionMode::Quic,
+                    Some(connection_mode),
+                    |mode| AppMsg::ChangeConnectionMode(*mode),
+                )),
         )
         .push(connect_button(app))
         .into()
