@@ -14,7 +14,7 @@ android {
     }
     defaultConfig {
         applicationId = "io.github.teamclouday.AndroidMic"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 37
         versionCode = 28
         versionName = "2.2.12"
@@ -98,6 +98,12 @@ android {
         resources {
             directories.add(layout.projectDirectory.dir("src/main/proto").toString())
         }
+        // todo: remove. Fix the import errors in Android studio
+        java {
+            directories.add(
+                layout.buildDirectory.dir("generated/java/generateDebugProto/java").get().asFile.toString()
+            )
+        }
     }
 }
 
@@ -143,6 +149,7 @@ dependencies {
     // Streaming
     implementation(libs.protobuf.java.lite)
     implementation(libs.protobuf.gradle.plugin)
+    implementation(libs.iroh.android)
 
     // unit test
     testImplementation(libs.test.junit.ktx)
