@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{self, Sender};
 
 use crate::audio::{AudioProcessParams, playout::PlayoutWriter};
 use crate::config::ConnectionMode;
-use crate::streamer::{StreamerTrait, WriteError};
+use crate::streamer::{StreamerTrait, WriteError, quic_streamer};
 
 use super::{AudioStream, ConnectError, DummyStreamer, Streamer, tcp_streamer, udp_streamer};
 
@@ -32,6 +32,7 @@ pub enum ConnectOption {
     },
     #[cfg(feature = "usb")]
     Usb,
+    Quic,
 }
 
 /// App -> Streamer
@@ -169,6 +170,11 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                         #[cfg(feature = "usb")]
                                         ConnectOption::Usb => {
                                             crate::streamer::usb_streamer::new(stream_config)
+                                                .await
+                                                .map(Streamer::from)
+                                        }
+                                        ConnectOption::Quic => {
+                                            quic_streamer::QuicStreamer::new(stream_config)
                                                 .await
                                                 .map(Streamer::from)
                                         }

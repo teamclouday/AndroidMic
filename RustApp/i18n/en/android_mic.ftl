@@ -8,6 +8,7 @@ connection_tcp = WIFI / LAN (TCP)
 connection_udp = WIFI / LAN (UDP)
 connection_usb = USB Serial
 connection_adb = USB Adb
+connection_quic = QUIC (encrypted)
 none = None
 
 tray_show_window = Show Window
