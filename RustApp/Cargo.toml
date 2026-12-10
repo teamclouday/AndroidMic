@@ -120,7 +120,8 @@ tracing-appender = "0.2"
 file-rotate = "0.9"
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 tokio-stream = "0.1"
-
+iroh = "1"
+bytes = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 mslnk = "0.1"

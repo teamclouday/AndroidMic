@@ -16,6 +16,7 @@ mod message;
 mod streamer_runner;
 mod tcp_streamer;
 mod udp_streamer;
+mod quic_streamer;
 
 #[cfg(feature = "usb")]
 mod usb;
@@ -130,6 +131,8 @@ enum ConnectError {
     HandShakeFailed(&'static str, io::Error),
     #[error("Handshake failed: {0}")]
     HandShakeFailed2(String),
+    #[error("Iroh error: {0}")]
+    Iroh(String),
 }
 
 #[derive(Debug, Error)]
