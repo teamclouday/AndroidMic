@@ -32,6 +32,20 @@ class MicStreamManager(
         Mode.UDP -> {
             UdpStreamer(scope, ip!!, port!!)
         }
+
+        Mode.QUIC -> {
+            QuicStreamer(
+                scope = scope,
+                endpointId = "65c672750794b07a400c0429ea57d8414bc6fe676b4888d729aea85280c93d9a",
+                relayUrl = null,
+                directAddresses = listOf(
+                    "172.21.64.1:55467",
+                    "192.168.1.79:55467",
+                    "[2a02:842a:bf42:5a01:9506:6ac8:c5a0:7d0c]:55468",
+                    "[2a02:842a:bf42:5a01:ae5a:c486:1ea7:5290]:55468"
+                )
+            )
+        }
     }
 
 
