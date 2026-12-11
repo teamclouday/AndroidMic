@@ -582,7 +582,7 @@ impl Application for AppState {
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("listening on {ip}:{port}");
-                        return self.add_log(format!("Listening on `{ip}:{port}`").as_str());
+                        let _ = self.add_log(format!("Listening on `{ip}:{port}`").as_str());
                     }
                     if let Some(secret) = secret {
                         return self.add_log(format!("Secret is `{secret}`").as_str());
@@ -625,7 +625,7 @@ impl Application for AppState {
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("connected on {ip}:{port}");
-                        return self.add_log(format!("Connected on `{ip}:{port}`").as_str());
+                        let _ = self.add_log(format!("Connected on `{ip}:{port}`").as_str());
                     }
                     if let Some(secret) = secret {
                         return self.add_log(format!("Secret is `{secret}`").as_str());
