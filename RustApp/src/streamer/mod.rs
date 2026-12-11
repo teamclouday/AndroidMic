@@ -133,7 +133,7 @@ enum ConnectError {
     HandShakeFailed(&'static str, io::Error),
     #[error("Handshake failed: {0}")]
     HandShakeFailed2(String),
-    #[error("Iroh error: {0}")]
+    #[error("iroh error: {0}")]
     Iroh(String),
 }
 
