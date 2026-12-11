@@ -293,3 +293,29 @@ impl StreamerTrait for QuicStreamer {
         self.receive_packet().await
     }
 }
+
+#[tokio::test]
+async fn test_stable_key() {
+
+    let secret_key = SecretKey::generate();
+    let key = "ad6bd8420b70f5acf0558a0a28e7876451506eb79cea6d8c5c38151280be1ebc";
+    let secret_key = SecretKey::from_str(key).unwrap();
+
+    let endpoint = Endpoint::builder(presets::N0)
+        .alpns(vec![ALPN.to_vec()])
+        .secret_key(secret_key)
+        .bind()
+        .await
+        .unwrap();
+
+    assert_eq!(endpoint.id().to_string(), key);
+}
+
+fn gen_key() {
+
+
+    let secret_key = SecretKey::generate();
+    let s = secret_key.to_bytes();
+
+    hex
+}
