@@ -587,7 +587,11 @@ impl Application for AppState {
                     self.sync_tray();
                     return self.add_log(&e);
                 }
-                StreamerMsg::Listening { ip, port, endpoint_id } => {
+                StreamerMsg::Listening {
+                    ip,
+                    port,
+                    endpoint_id,
+                } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.pause() {
                         error!("{e}");
                     }
