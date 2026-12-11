@@ -98,12 +98,6 @@ android {
         resources {
             directories.add(layout.projectDirectory.dir("src/main/proto").toString())
         }
-        // todo: remove. Fix the import errors in Android studio
-        java {
-            directories.add(
-                layout.buildDirectory.dir("generated/java/generateDebugProto/java").get().asFile.toString()
-            )
-        }
     }
 }
 
