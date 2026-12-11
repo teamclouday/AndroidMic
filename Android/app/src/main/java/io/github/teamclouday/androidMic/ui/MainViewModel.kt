@@ -131,8 +131,15 @@ class MainViewModel : ViewModel() {
                 }
 
                 is Either.Right<Dialogs> -> {
+
+                    val toastString = when (res.value) {
+                        Dialogs.IpPort -> R.string.invalid_ip_port
+                        Dialogs.Port -> R.string.invalid_port
+                        Dialogs.EndpointId -> R.string.invalid_endpoint_id
+                    }
+
                     uiHelper.makeToast(
-                        uiHelper.getString(R.string.invalid_ip_port)
+                        uiHelper.getString(toastString)
                     )
                     return res.value
                 }
@@ -156,6 +163,12 @@ class MainViewModel : ViewModel() {
         viewModelScope.launch {
             prefs.ip.update(ip)
             prefs.port.update(port)
+        }
+    }
+
+    fun setEndpointId(endpointId: String) {
+        viewModelScope.launch {
+            prefs.endpointId.update(endpointId)
         }
     }
 

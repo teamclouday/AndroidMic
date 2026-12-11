@@ -22,6 +22,7 @@
     <string name="drawerIpPort">IP:PORT</string>
     <string name="dialog_ip">IP</string>
     <string name="dialog_port">PORT</string>
+    <string name="dialog_endpoint_id">Endpoint ID</string>
 
 
     <string name="sample_rate">Sample Rate</string>
@@ -45,6 +46,7 @@
     -->
     <string name="invalid_ip_port">IP:PORT invalid</string>
     <string name="invalid_port">PORT invalid</string>
+    <string name="invalid_endpoint_id">Endpoint ID invalid</string>
 
     <string name="error">Error\n</string>
     <string name="failed_to_connect">Failed to connect</string>

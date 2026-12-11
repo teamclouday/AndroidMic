@@ -241,7 +241,7 @@ class ForegroundService : Service() {
 
         try {
             managerStream =
-                MicStreamManager(applicationContext, scope, msg.mode!!, msg.ip, msg.port)
+                MicStreamManager(applicationContext, scope, msg.mode!!, msg.ip, msg.port, msg.endpointId)
         } catch (e: IllegalArgumentException) {
             Log.d(TAG, "start stream with mode ${msg.mode!!.name} failed:\n${e.message}")
 

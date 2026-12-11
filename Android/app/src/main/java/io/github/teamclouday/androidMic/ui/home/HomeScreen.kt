@@ -45,6 +45,7 @@ import io.github.teamclouday.androidMic.Mode
 import io.github.teamclouday.androidMic.R
 import io.github.teamclouday.androidMic.ui.MainViewModel
 import io.github.teamclouday.androidMic.ui.components.ManagerButton
+import io.github.teamclouday.androidMic.ui.home.dialog.DialogEndpointId
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogIpPort
 import io.github.teamclouday.androidMic.ui.utils.WindowInfo
 import kotlinx.coroutines.launch
@@ -237,6 +238,9 @@ private fun ConnectButton(
     val dialogPortExpanded = rememberSaveable {
         mutableStateOf(false)
     }
+    val dialogEndpointIdExpanded = rememberSaveable {
+        mutableStateOf(false)
+    }
     val dialogPermissionRationalExpanded = rememberSaveable {
         mutableStateOf(false)
     }
@@ -266,12 +270,17 @@ private fun ConnectButton(
                 Dialogs.Port -> {
                     dialogPortExpanded.value = true
                 }
+
+                Dialogs.EndpointId -> {
+                    dialogEndpointIdExpanded.value = true
+                }
             }
         }
     }
 
     DialogIpPort(vm = vm, expanded = dialogIpPortExpanded, portOnly = false)
     DialogIpPort(vm = vm, expanded = dialogPortExpanded, portOnly = true)
+    DialogEndpointId(vm = vm, expanded = dialogEndpointIdExpanded)
 
     PermissionDialog(
         vm = vm,
