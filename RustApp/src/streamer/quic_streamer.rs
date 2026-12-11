@@ -1,4 +1,7 @@
-use std::{net::IpAddr, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 use bytes::Bytes;
 use prost::Message;
@@ -34,6 +37,7 @@ const MAX_LOST_PACKETS: u32 = 50;
 pub struct QuicStreamer {
     endpoint: Endpoint,
     connection: Option<Connection>,
+    remote_addr: Option<SocketAddr>,
     stream_config: AudioStream,
     is_listening: bool,
     /// Sequence number of the next packet we expect.
@@ -65,6 +69,7 @@ impl QuicStreamer {
             stream_config,
             is_listening: true,
             next_sequence: None,
+            remote_addr: None,
             process_cache: ProcessCache::new(),
         })
     }
@@ -87,11 +92,21 @@ impl QuicStreamer {
             .await
             .ok_or_else(|| ConnectError::Iroh("Endpoint has been closed".into()))?;
 
+        let addr = incoming.remote_addr();
+
+        let addr = match addr {
+            iroh::endpoint::IncomingAddr::Ip(socket_addr) => Some(socket_addr),
+            iroh::endpoint::IncomingAddr::Relay { .. } => None,
+            iroh::endpoint::IncomingAddr::Custom(..) => None,
+            _ => None,
+        };
+
         let connection = incoming
             .await
             .map_err(|e| ConnectError::Iroh(e.to_string()))?;
 
         self.connection = Some(connection);
+        self.remote_addr = addr;
         self.next_sequence = None;
 
         Ok(())
@@ -116,6 +131,7 @@ impl QuicStreamer {
         self.next_sequence = None;
         self.process_cache.clear();
         self.is_listening = true;
+        self.remote_addr = None;
     }
 
     /// Process one decoded audio packet.
@@ -195,11 +211,11 @@ impl QuicStreamer {
                 debug!("Iroh connection closed: {e}");
                 self.disconnect();
 
-                let (ip, port, secret) = self.infos();
+                let (ip, port, endpoint_id) = self.listening_infos();
                 return Ok(Some(StreamerMsg::Listening {
                     ip,
                     port,
-                    endpoint_id: secret,
+                    endpoint_id,
                 }));
             }
         };
@@ -223,12 +239,12 @@ impl QuicStreamer {
         if self.is_listening {
             self.is_listening = false;
 
-            let (ip, port, secret) = self.infos();
+            let (ip, port, endpoint_id) = self.connected_infos();
 
             Ok(Some(StreamerMsg::Connected {
                 ip,
                 port,
-                endpoint_id: secret,
+                endpoint_id,
                 mode: ConnectionMode::Quic,
             }))
         } else {
@@ -236,7 +252,7 @@ impl QuicStreamer {
         }
     }
 
-    fn infos(&self) -> (Option<IpAddr>, Option<u16>, Option<String>) {
+    fn listening_infos(&self) -> (Option<IpAddr>, Option<u16>, Option<String>) {
         let addrs = self.endpoint_addr().addrs;
 
         let address = addrs.first().and_then(|addr| match addr {
@@ -249,9 +265,18 @@ impl QuicStreamer {
         let ip = address.map(|s| s.ip());
         let port = address.map(|s| s.port());
 
-        let secret = Some(self.endpoint_id().to_string());
+        let endpoint_id = Some(self.endpoint_id().to_string());
 
-        (ip, port, secret)
+        (ip, port, endpoint_id)
+    }
+
+    fn connected_infos(&self) -> (Option<IpAddr>, Option<u16>, Option<String>) {
+        let ip = self.remote_addr.map(|s| s.ip());
+        let port = self.remote_addr.map(|s| s.port());
+
+        let endpoint_id = Some(self.endpoint_id().to_string());
+
+        (ip, port, endpoint_id)
     }
 }
 
@@ -262,19 +287,19 @@ impl StreamerTrait for QuicStreamer {
     }
 
     fn status(&self) -> StreamerMsg {
-        let (ip, port, secret) = self.infos();
-
         if self.is_listening {
+            let (ip, port, endpoint_id) = self.listening_infos();
             StreamerMsg::Listening {
                 ip,
                 port,
-                endpoint_id: secret,
+                endpoint_id,
             }
         } else {
+            let (ip, port, endpoint_id) = self.connected_infos();
             StreamerMsg::Connected {
                 ip,
                 port,
-                endpoint_id: secret,
+                endpoint_id,
                 mode: ConnectionMode::Quic,
             }
         }
@@ -291,5 +316,47 @@ impl StreamerTrait for QuicStreamer {
         }
 
         self.receive_packet().await
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::str::FromStr;
+
+    use iroh::SecretKey;
+
+    use crate::{
+        audio::{
+            AudioPacketFormat, AudioProcessParams,
+            playout::{self},
+        },
+        config::Config,
+        streamer::{AudioStream, StreamerTrait, quic_streamer::QuicStreamer},
+    };
+
+    #[tokio::test]
+    #[ignore = "local connection"]
+    async fn test_connection() {
+        let secret =
+            SecretKey::from_str("bbb0eabc7b46582cfa4120d45a187441acc4c91568bb704392dcfc4c2c679402")
+                .unwrap();
+
+        let (buff, _) = playout::channel(100);
+
+        let config = AudioStream::new(
+            buff,
+            AudioProcessParams::new(AudioPacketFormat::default(), Config::default()),
+            false,
+        );
+
+        let mut streamer = QuicStreamer::new("192.168.1.79".parse().unwrap(), 5556, secret, config)
+            .await
+            .unwrap();
+
+        dbg!(&streamer.status());
+
+        let msg = streamer.next().await;
+
+        dbg!(&msg);
     }
 }

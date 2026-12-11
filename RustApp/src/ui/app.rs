@@ -616,7 +616,7 @@ impl Application for AppState {
                     ip,
                     port,
                     mode: _,
-                    endpoint_id,
+                    endpoint_id: _,
                 } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
@@ -632,7 +632,7 @@ impl Application for AppState {
                         // show notification when app is minimized
                         let _ = Notification::new()
                             .summary("AndroidMic")
-                            .body(format!("Connected on {address}").as_str())
+                            .body(format!("Connected to {address}").as_str())
                             .auto_icon()
                             .show()
                             .map_err(|e| {
@@ -643,12 +643,8 @@ impl Application for AppState {
                     self.connection_state = ConnectionState::Connected;
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
-                        info!("connected on {ip}:{port}");
-                        let _ = self.add_log(format!("Connected on `{ip}:{port}`").as_str());
-                    }
-                    if let Some(endpoint_id) = endpoint_id {
-                        self.endpoint_id.replace(endpoint_id.clone());
-                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
+                        info!("connected to {ip}:{port}");
+                        return self.add_log(format!("Connected to `{ip}:{port}`").as_str());
                     }
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
