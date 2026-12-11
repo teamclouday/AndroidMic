@@ -203,10 +203,8 @@ impl QuicStreamer {
                 debug!("Iroh connection closed: {e}");
                 self.disconnect();
 
-                return Ok(Some(StreamerMsg::Listening {
-                    ip: None,
-                    port: None,
-                }));
+                let (ip, port, secret) = self.infos();
+                return Ok(Some(StreamerMsg::Listening { ip, port, secret }));
             }
         };
 
@@ -229,14 +227,35 @@ impl QuicStreamer {
         if self.is_listening {
             self.is_listening = false;
 
+            let (ip, port, secret) = self.infos();
+
             Ok(Some(StreamerMsg::Connected {
-                ip: None,
-                port: None,
+                ip,
+                port,
+                secret,
                 mode: ConnectionMode::Quic,
             }))
         } else {
             Ok(message)
         }
+    }
+
+    fn infos(&self) -> (Option<IpAddr>, Option<u16>, Option<String>) {
+        let addrs = self.endpoint_addr().addrs;
+
+        let address = addrs.first().and_then(|addr| match addr {
+            iroh::TransportAddr::Relay(_relay_url) => None,
+            iroh::TransportAddr::Ip(socket_addr) => Some(socket_addr),
+            iroh::TransportAddr::Custom(_custom_addr) => None,
+            _ => None,
+        });
+
+        let ip = address.map(|s| s.ip());
+        let port = address.map(|s| s.port());
+
+        let secret = Some(self.endpoint_id().to_string());
+
+        (ip, port, secret)
     }
 }
 
@@ -247,17 +266,15 @@ impl StreamerTrait for QuicStreamer {
     }
 
     fn status(&self) -> StreamerMsg {
-        info!("endpoint id: {}", self.endpoint_id());
-        info!("adrr: {:?}", self.endpoint_addr());
+        let (ip, port, secret) = self.infos();
+
         if self.is_listening {
-            StreamerMsg::Listening {
-                ip: None,
-                port: None,
-            }
+            StreamerMsg::Listening { ip, port, secret }
         } else {
             StreamerMsg::Connected {
-                ip: None,
-                port: None,
+                ip,
+                port,
+                secret,
                 mode: ConnectionMode::Quic,
             }
         }
