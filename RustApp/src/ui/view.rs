@@ -66,7 +66,8 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .align_x(Horizontal::Center)
                 .push_maybe(
                     (connection_mode == ConnectionMode::Tcp
-                        || connection_mode == ConnectionMode::Udp || connection_mode == ConnectionMode::Quic)
+                        || connection_mode == ConnectionMode::Udp
+                        || connection_mode == ConnectionMode::Quic)
                         .then(|| network_adapter(app)),
                 )
                 .push(audio(app))
@@ -594,7 +595,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
 static ABOUT: LazyLock<About> = LazyLock::new(|| {
     About::default()
         .name(APP)
-        .icon(widget_icon_handle!("icon"))
+        .icon(widget_icon_handle!("icon").symbolic(false))
         .license("GPL-3.0-only")
         .links([
             (
