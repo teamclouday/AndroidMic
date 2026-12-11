@@ -93,10 +93,12 @@ pub enum StreamerMsg {
     Listening {
         ip: Option<IpAddr>,
         port: Option<u16>,
+        secret: Option<String>,
     },
     Connected {
         ip: Option<IpAddr>,
         port: Option<u16>,
+        secret: Option<String>,
         mode: ConnectionMode,
     },
     Ready(Sender<StreamerCommand>),

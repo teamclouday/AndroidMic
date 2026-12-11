@@ -567,11 +567,16 @@ impl Application for AppState {
                     self.sync_tray();
                     return self.add_log(&e);
                 }
-                StreamerMsg::Listening { ip, port } => {
+                StreamerMsg::Listening { ip, port, secret } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.pause() {
                         error!("{e}");
                     }
                     self.audio_wave.clear();
+
+                    if self.config.data().secret_key != secret {
+                        let secret = secret.clone();
+                        self.config.update(|c| c.secret_key = secret);
+                    }
 
                     self.connection_state = ConnectionState::Listening;
                     self.sync_tray();
@@ -579,10 +584,23 @@ impl Application for AppState {
                         info!("listening on {ip}:{port}");
                         return self.add_log(format!("Listening on `{ip}:{port}`").as_str());
                     }
+                    if let Some(secret) = secret {
+                        return self.add_log(format!("Secret is `{secret}`").as_str());
+                    }
                 }
-                StreamerMsg::Connected { ip, port, mode: _ } => {
+                StreamerMsg::Connected {
+                    ip,
+                    port,
+                    mode: _,
+                    secret,
+                } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
+                    }
+
+                    if self.config.data().secret_key != secret {
+                        let secret = secret.clone();
+                        self.config.update(|c| c.secret_key = secret);
                     }
 
                     if self.main_window.is_none() {
@@ -608,6 +626,9 @@ impl Application for AppState {
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("connected on {ip}:{port}");
                         return self.add_log(format!("Connected on `{ip}:{port}`").as_str());
+                    }
+                    if let Some(secret) = secret {
+                        return self.add_log(format!("Secret is `{secret}`").as_str());
                     }
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
