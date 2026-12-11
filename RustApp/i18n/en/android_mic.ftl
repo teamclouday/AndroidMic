@@ -63,6 +63,8 @@ about_open = open
 repository = Repository
 issues_tracker = Report an Issue
 
+export_info = Export info
+
 main_window_title = AndroidMic
 settings_window_title = Settings
 

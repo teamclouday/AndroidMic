@@ -27,6 +27,7 @@ pub enum AppMsg {
     Menu(MenuMsg),
     LinkClicked(String),
     SystemTray(SystemTrayMsg),
+    ToggleExportInfoWindow,
     Exit,
 }
 
