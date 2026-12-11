@@ -32,7 +32,11 @@ pub enum ConnectOption {
     },
     #[cfg(feature = "usb")]
     Usb,
-    Quic,
+    Quic {
+        ip: IpAddr,
+        port: u16,
+        secret_key: Option<String>,
+    },
 }
 
 /// App -> Streamer
@@ -173,11 +177,18 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                                 .await
                                                 .map(Streamer::from)
                                         }
-                                        ConnectOption::Quic => {
-                                            quic_streamer::QuicStreamer::new(stream_config)
-                                                .await
-                                                .map(Streamer::from)
-                                        }
+                                        ConnectOption::Quic {
+                                            ip,
+                                            port,
+                                            secret_key,
+                                        } => quic_streamer::QuicStreamer::new(
+                                            ip,
+                                            port,
+                                            secret_key,
+                                            stream_config,
+                                        )
+                                        .await
+                                        .map(Streamer::from),
                                     };
 
                                 match new_streamer {

@@ -287,7 +287,20 @@ impl AppState {
             ConnectionMode::Adb => ConnectOption::Adb { port: config.port },
             #[cfg(feature = "usb")]
             ConnectionMode::Usb => ConnectOption::Usb,
-            ConnectionMode::Quic => ConnectOption::Quic,
+            ConnectionMode::Quic => {
+                let Some(ip) = config.ip_or_default() else {
+                    let e = "no address ip found";
+
+                    error!("failed to start audio stream: {e}");
+                    return self.add_log(e);
+                };
+
+                ConnectOption::Quic {
+                    ip,
+                    port: config.port,
+                    secret_key: config.secret_key.clone(),
+                }
+            }
         };
 
         self.connection_state = ConnectionState::WaitingOnStatus;

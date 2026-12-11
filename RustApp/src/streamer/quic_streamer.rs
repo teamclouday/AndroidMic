@@ -1,11 +1,11 @@
-use std::time::Duration;
+use std::{net::IpAddr, str::FromStr, time::Duration};
 
 use bytes::Bytes;
 use prost::Message;
 use tokio::time::timeout;
 
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId,
+    Endpoint, EndpointAddr, EndpointId, SecretKey,
     endpoint::{Connection, presets},
 };
 
@@ -42,9 +42,27 @@ pub struct QuicStreamer {
 }
 
 impl QuicStreamer {
-    pub async fn new(stream_config: AudioStream) -> Result<Self, ConnectError> {
-        let endpoint = Endpoint::builder(presets::N0)
+    pub async fn new(
+        ip: IpAddr,
+        port: u16,
+        secret_key: Option<String>,
+        stream_config: AudioStream,
+    ) -> Result<Self, ConnectError> {
+        let secret_key = secret_key
+            .map(|key| SecretKey::from_str(&key))
+            .transpose()
+            .map_err(|e| ConnectError::Iroh(e.to_string()))?;
+
+        let mut builder = Endpoint::builder(presets::N0)
             .alpns(vec![ALPN.to_vec()])
+            .bind_addr((ip, port))
+            .map_err(|e| ConnectError::Iroh(e.to_string()))?;
+
+        if let Some(secret_key) = secret_key {
+            builder = builder.secret_key(secret_key);
+        }
+
+        let endpoint = builder
             .bind()
             .await
             .map_err(|e| ConnectError::Iroh(e.to_string()))?;
@@ -58,7 +76,6 @@ impl QuicStreamer {
             process_cache: ProcessCache::new(),
         })
     }
-
     /// The public identity of this streamer.
     pub fn endpoint_id(&self) -> EndpointId {
         self.endpoint.id()
