@@ -66,7 +66,7 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .align_x(Horizontal::Center)
                 .push_maybe(
                     (connection_mode == ConnectionMode::Tcp
-                        || connection_mode == ConnectionMode::Udp)
+                        || connection_mode == ConnectionMode::Udp || connection_mode == ConnectionMode::Quic)
                         .then(|| network_adapter(app)),
                 )
                 .push(audio(app))

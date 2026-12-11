@@ -27,6 +27,7 @@ class AppPreferences(
 
     val ip = stringPreference("ip", "192.168.")
     val port = stringPreference("port", "")
+    val endpointId = stringPreference("endpointId", "")
 
 
     val theme = enumPreference("theme", Themes.System)
@@ -92,6 +93,7 @@ enum class Themes {
 enum class Dialogs {
     IpPort,
     Port,
+    EndpointId,
 }
 
 // well, this can go crazy: https://github.com/audiojs/sample-rate

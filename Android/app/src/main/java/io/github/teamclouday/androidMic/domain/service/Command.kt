@@ -27,6 +27,7 @@ private const val ID_MODE: String = "ID_MODE"
 
 private const val ID_IP: String = "ID_IP"
 private const val ID_PORT: String = "ID_PORT"
+private const val ID_ENDPOINT_ID: String = "ID_ENDPOINT_ID"
 
 private const val ID_SAMPLE_RATE: String = "ID_SAMPLE_RATE"
 private const val ID_CHANNEL_COUNT: String = "ID_CHANNEL_COUNT"
@@ -56,6 +57,7 @@ data class CommandData(
     val mode: Mode? = null,
     var ip: String? = null,
     var port: Int? = null,
+    var endpointId: String? = null,
     val sampleRate: SampleRates? = null,
     val channelCount: ChannelCount? = null,
     val audioFormat: AudioFormat? = null,
@@ -70,6 +72,7 @@ data class CommandData(
                 mode = msg.data.getOrdinal(ID_MODE)?.let { Mode.entries[it] },
                 ip = msg.data.getString(ID_IP),
                 port = msg.data.getInt(ID_PORT).let { if (it == -1) null else it },
+                endpointId = msg.data.getString(ID_ENDPOINT_ID),
                 sampleRate = msg.data.getOrdinal(ID_SAMPLE_RATE)?.let { SampleRates.entries[it] },
                 channelCount = msg.data.getOrdinal(ID_CHANNEL_COUNT)
                     ?.let { ChannelCount.entries[it] },
@@ -85,6 +88,7 @@ data class CommandData(
         ): Either<CommandData, Dialogs> {
             val ip = prefs.ip.get()
             val port = prefs.port.get()
+            val endpointId = prefs.endpointId.get()
             val mode = prefs.mode.get()
             val audioSource = prefs.audioSource.get()
 
@@ -99,11 +103,19 @@ data class CommandData(
             )
 
             when (mode) {
-                Mode.WIFI, Mode.UDP -> {
+                Mode.WIFI, Mode.UDP, Mode.QUIC -> {
                     if (!checkIp(ip) || !checkPort(port)) {
 
                         return Either.Right(Dialogs.IpPort)
                     }
+
+                    if (mode == Mode.QUIC) {
+                        if (endpointId.isEmpty()) {
+                            return Either.Right(Dialogs.EndpointId)
+                        }
+                        data.endpointId = endpointId
+                    }
+
                     data.ip = ip
                     data.port = try {
                         port.toInt()
@@ -138,6 +150,7 @@ data class CommandData(
 
         this.ip?.let { data.putString(ID_IP, it) }
         data.putInt(ID_PORT, this.port ?: -1)
+        this.endpointId?.let { data.putString(ID_ENDPOINT_ID, it) }
 
         this.sampleRate?.let { data.putInt(ID_SAMPLE_RATE, it.ordinal) }
         this.channelCount?.let { data.putInt(ID_CHANNEL_COUNT, it.ordinal) }
