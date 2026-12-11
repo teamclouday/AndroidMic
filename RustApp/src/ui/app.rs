@@ -318,7 +318,7 @@ impl AppState {
                 ConnectOption::Quic {
                     ip,
                     port: config.port,
-                    secret_key,
+                    secret_key: Box::new(secret_key),
                 }
             }
         };

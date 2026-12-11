@@ -36,7 +36,7 @@ pub enum ConnectOption {
     Quic {
         ip: IpAddr,
         port: u16,
-        secret_key: SecretKey,
+        secret_key: Box<SecretKey>,
     },
 }
 
@@ -187,7 +187,7 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                         } => quic_streamer::QuicStreamer::new(
                                             ip,
                                             port,
-                                            secret_key,
+                                            *secret_key,
                                             stream_config,
                                         )
                                         .await
