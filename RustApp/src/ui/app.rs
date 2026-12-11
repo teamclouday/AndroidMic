@@ -7,6 +7,7 @@ use cpal::{
     Device, Host,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use iroh::SecretKey;
 use local_ip_address::list_afinet_netifas;
 use notify_rust::Notification;
 use tokio::sync::mpsc::Sender;
@@ -295,10 +296,29 @@ impl AppState {
                     return self.add_log(e);
                 };
 
+                let secret_key = match &config.secret_key {
+                    Some(_secret_key) => match config.decode_secret_key() {
+                        Ok(secret_key) => secret_key,
+                        Err(e) => {
+                            error!("failed to decode secret key: {e}");
+                            return self.add_log(&format!("failed to decode secret key: {e}"));
+                        }
+                    },
+                    None => {
+                        let secret_key = SecretKey::generate();
+                        let key_string = data_encoding::HEXLOWER.encode(&secret_key.to_bytes());
+
+                        self.config.update(|c| {
+                            c.secret_key.replace(key_string);
+                        });
+                        secret_key
+                    }
+                };
+
                 ConnectOption::Quic {
                     ip,
                     port: config.port,
-                    secret_key: config.secret_key.clone(),
+                    secret_key,
                 }
             }
         };
@@ -567,16 +587,11 @@ impl Application for AppState {
                     self.sync_tray();
                     return self.add_log(&e);
                 }
-                StreamerMsg::Listening { ip, port, secret } => {
+                StreamerMsg::Listening { ip, port, endpoint_id } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.pause() {
                         error!("{e}");
                     }
                     self.audio_wave.clear();
-
-                    if self.config.data().secret_key != secret {
-                        let secret = secret.clone();
-                        self.config.update(|c| c.secret_key = secret);
-                    }
 
                     self.connection_state = ConnectionState::Listening;
                     self.sync_tray();
@@ -584,23 +599,18 @@ impl Application for AppState {
                         info!("listening on {ip}:{port}");
                         let _ = self.add_log(format!("Listening on `{ip}:{port}`").as_str());
                     }
-                    if let Some(secret) = secret {
-                        return self.add_log(format!("Secret is `{secret}`").as_str());
+                    if let Some(endpoint_id) = endpoint_id {
+                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
                     }
                 }
                 StreamerMsg::Connected {
                     ip,
                     port,
                     mode: _,
-                    secret,
+                    endpoint_id,
                 } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
-                    }
-
-                    if self.config.data().secret_key != secret {
-                        let secret = secret.clone();
-                        self.config.update(|c| c.secret_key = secret);
                     }
 
                     if self.main_window.is_none() {
@@ -627,8 +637,8 @@ impl Application for AppState {
                         info!("connected on {ip}:{port}");
                         let _ = self.add_log(format!("Connected on `{ip}:{port}`").as_str());
                     }
-                    if let Some(secret) = secret {
-                        return self.add_log(format!("Secret is `{secret}`").as_str());
+                    if let Some(endpoint_id) = endpoint_id {
+                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
                     }
                 }
                 StreamerMsg::UpdateAudioWave { data } => {

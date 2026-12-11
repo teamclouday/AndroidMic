@@ -6,6 +6,7 @@ use futures::{
     future::{self},
     pin_mut,
 };
+use iroh::SecretKey;
 use std::fmt::Debug;
 use std::net::IpAddr;
 use tokio::sync::mpsc::{self, Sender};
@@ -35,7 +36,7 @@ pub enum ConnectOption {
     Quic {
         ip: IpAddr,
         port: u16,
-        secret_key: Option<String>,
+        secret_key: SecretKey,
     },
 }
 
@@ -93,12 +94,12 @@ pub enum StreamerMsg {
     Listening {
         ip: Option<IpAddr>,
         port: Option<u16>,
-        secret: Option<String>,
+        endpoint_id: Option<String>,
     },
     Connected {
         ip: Option<IpAddr>,
         port: Option<u16>,
-        secret: Option<String>,
+        endpoint_id: Option<String>,
         mode: ConnectionMode,
     },
     Ready(Sender<StreamerCommand>),

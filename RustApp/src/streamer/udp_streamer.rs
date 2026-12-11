@@ -71,14 +71,14 @@ impl StreamerTrait for UdpStreamer {
             StreamerMsg::Listening {
                 ip: Some(self.ip),
                 port: Some(self.port),
-                secret: None,
+                endpoint_id: None,
             }
         } else {
             StreamerMsg::Connected {
                 ip: Some(self.ip),
                 port: Some(self.port),
                 mode: ConnectionMode::Udp,
-                secret: None,
+                endpoint_id: None,
             }
         }
     }
@@ -178,7 +178,7 @@ impl StreamerTrait for UdpStreamer {
                                             ip: Some(self.ip),
                                             port: Some(self.port),
                                             mode: ConnectionMode::Udp,
-                                            secret: None,
+                                            endpoint_id: None,
                                         }))
                                     } else {
                                         Ok(message)
@@ -208,7 +208,7 @@ impl StreamerTrait for UdpStreamer {
                 Ok(Some(StreamerMsg::Listening {
                     ip: Some(self.ip),
                     port: Some(self.port),
-                    secret: None,
+                    endpoint_id: None,
                 }))
             }
         }

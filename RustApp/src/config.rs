@@ -1,6 +1,8 @@
 use std::{fmt::Display, net::IpAddr};
 
+use anyhow::bail;
 use clap::Parser;
+use iroh::SecretKey;
 use light_enum::Values;
 use local_ip_address::local_ip;
 use serde::{Deserialize, Serialize};
@@ -144,6 +146,18 @@ impl Config {
 
     pub fn ip_or_default(&self) -> Option<IpAddr> {
         self.ip.or(local_ip().ok())
+    }
+
+    pub fn decode_secret_key(&self) -> anyhow::Result<SecretKey> {
+        let Some(secret_key) = &self.secret_key else {
+            bail!("no secret_key");
+        };
+
+        let bytes = data_encoding::HEXLOWER.decode(secret_key.as_bytes())?;
+
+        let secret_key = SecretKey::try_from(bytes.as_slice())?;
+
+        Ok(secret_key)
     }
 }
 
