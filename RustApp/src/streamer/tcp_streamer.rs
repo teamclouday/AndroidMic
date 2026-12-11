@@ -72,11 +72,13 @@ impl StreamerTrait for TcpStreamer {
             TcpStreamerState::Listening { .. } => StreamerMsg::Listening {
                 ip: Some(self.ip),
                 port: Some(self.port),
+                endpoint_id: None,
             },
             TcpStreamerState::Streaming { .. } => StreamerMsg::Connected {
                 ip: Some(self.ip),
                 port: Some(self.port),
                 mode: ConnectionMode::Tcp,
+                endpoint_id: None,
             },
         }
     }
@@ -123,6 +125,7 @@ impl StreamerTrait for TcpStreamer {
                 Ok(Some(StreamerMsg::Connected {
                     ip: Some(self.ip),
                     port: Some(self.port),
+                    endpoint_id: None,
                     mode: ConnectionMode::Tcp,
                 }))
             }

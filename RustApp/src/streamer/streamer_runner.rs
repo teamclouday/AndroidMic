@@ -6,13 +6,14 @@ use futures::{
     future::{self},
     pin_mut,
 };
+use iroh::SecretKey;
 use std::fmt::Debug;
 use std::net::IpAddr;
 use tokio::sync::mpsc::{self, Sender};
 
 use crate::audio::{AudioProcessParams, playout::PlayoutWriter};
 use crate::config::ConnectionMode;
-use crate::streamer::{StreamerTrait, WriteError};
+use crate::streamer::{StreamerTrait, WriteError, quic_streamer};
 
 use super::{AudioStream, ConnectError, DummyStreamer, Streamer, tcp_streamer, udp_streamer};
 
@@ -32,6 +33,11 @@ pub enum ConnectOption {
     },
     #[cfg(feature = "usb")]
     Usb,
+    Quic {
+        ip: IpAddr,
+        port: u16,
+        secret_key: Box<SecretKey>,
+    },
 }
 
 /// App -> Streamer
@@ -88,10 +94,12 @@ pub enum StreamerMsg {
     Listening {
         ip: Option<IpAddr>,
         port: Option<u16>,
+        endpoint_id: Option<String>,
     },
     Connected {
         ip: Option<IpAddr>,
         port: Option<u16>,
+        endpoint_id: Option<String>,
         mode: ConnectionMode,
     },
     Ready(Sender<StreamerCommand>),
@@ -172,6 +180,18 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                                 .await
                                                 .map(Streamer::from)
                                         }
+                                        ConnectOption::Quic {
+                                            ip,
+                                            port,
+                                            secret_key,
+                                        } => quic_streamer::QuicStreamer::new(
+                                            ip,
+                                            port,
+                                            *secret_key,
+                                            stream_config,
+                                        )
+                                        .await
+                                        .map(Streamer::from),
                                     };
 
                                 match new_streamer {

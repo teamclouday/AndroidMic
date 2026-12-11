@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Wifi
@@ -38,6 +39,7 @@ import io.github.teamclouday.androidMic.ui.MainViewModel
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogAudioFormat
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogAudioSource
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogChannelCount
+import io.github.teamclouday.androidMic.ui.home.dialog.DialogEndpointId
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogIpPort
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogMode
 import io.github.teamclouday.androidMic.ui.home.dialog.DialogSampleRate
@@ -98,6 +100,24 @@ fun DrawerBody(vm: MainViewModel) {
                 contentDescription = "set ip and port",
                 icon = Icons.Rounded.Wifi,
                 onClick = { dialogIpPortExpanded.value = true },
+            )
+        }
+
+        if (mode.value == Mode.QUIC) {
+            val dialogEndpointIdExpanded = rememberSaveable {
+                mutableStateOf(false)
+            }
+            DialogEndpointId(
+                vm = vm,
+                expanded = dialogEndpointIdExpanded,
+            )
+
+            SettingsItem(
+                title = stringResource(R.string.dialog_endpoint_id),
+                subTitle = vm.prefs.endpointId.getAsState().value,
+                contentDescription = "set endpoint ID",
+                icon = Icons.Rounded.Key,
+                onClick = { dialogEndpointIdExpanded.value = true },
             )
         }
 

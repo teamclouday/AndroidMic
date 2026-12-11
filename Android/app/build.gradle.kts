@@ -14,7 +14,7 @@ android {
     }
     defaultConfig {
         applicationId = "io.github.teamclouday.AndroidMic"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 37
         versionCode = 28
         versionName = "2.2.12"
@@ -143,6 +143,7 @@ dependencies {
     // Streaming
     implementation(libs.protobuf.java.lite)
     implementation(libs.protobuf.gradle.plugin)
+    implementation(libs.iroh.android)
 
     // unit test
     testImplementation(libs.test.junit.ktx)

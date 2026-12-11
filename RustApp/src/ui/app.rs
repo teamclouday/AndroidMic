@@ -7,6 +7,7 @@ use cpal::{
     Device, Host,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use iroh::SecretKey;
 use local_ip_address::list_afinet_netifas;
 use notify_rust::Notification;
 use tokio::sync::mpsc::Sender;
@@ -15,8 +16,7 @@ use cosmic::{
     Application, ApplicationExt, Element,
     app::{Core, Settings, Task},
     executor,
-    iced::{Size, Subscription, futures::StreamExt, window},
-    iced_widget::scrollable,
+    iced::{Size, Subscription, futures::StreamExt, widget::scrollable, window},
     theme,
     widget::markdown,
 };
@@ -26,7 +26,7 @@ use cpal::HostId;
 
 use super::{
     message::{AppMsg, ConfigMsg},
-    tray::{SystemTray, SystemTrayMsg, SystemTrayStream, TrayAction, TrayMenuState},
+    tray::{SystemTrayMsg, TrayAction, TrayMenuState},
     view::{main_window, settings_window},
     wave::AudioWave,
 };
@@ -38,7 +38,10 @@ use crate::{
     },
     fl, single_instance,
     streamer::{self, ConnectOption, DEFAULT_PC_PORT, StreamerCommand, StreamerMsg},
-    ui::view::{SCROLLABLE_ID, about_window},
+    ui::{
+        tray::SystemTray,
+        view::{SCROLLABLE_ID, about_window, export_info_window},
+    },
     utils::APP_ID,
     window_icon,
 };
@@ -116,29 +119,47 @@ pub enum ConnectionState {
     Listening,
 }
 
-fn tray_menu_state(state: ConnectionState) -> TrayMenuState {
-    match state {
+fn tray_menu_state(connection_state: ConnectionState) -> TrayMenuState {
+    let mut menu_state = match connection_state {
         ConnectionState::Default => TrayMenuState {
             connect_enabled: true,
             stop_enabled: false,
             action: TrayAction::Connect,
+            ..Default::default()
         },
         ConnectionState::WaitingOnStatus => TrayMenuState {
             connect_enabled: false,
             stop_enabled: false,
             action: TrayAction::None,
+            ..Default::default()
         },
         ConnectionState::Listening => TrayMenuState {
             connect_enabled: false,
             stop_enabled: true,
             action: TrayAction::StopListening,
+            ..Default::default()
         },
         ConnectionState::Connected => TrayMenuState {
             connect_enabled: false,
             stop_enabled: true,
             action: TrayAction::Disconnect,
+            ..Default::default()
         },
-    }
+    };
+
+    menu_state.status = match connection_state {
+        ConnectionState::Default => fl!("state_disconnected"),
+        ConnectionState::WaitingOnStatus => fl!("waiting"),
+        ConnectionState::Listening => fl!("state_listening"),
+        ConnectionState::Connected => fl!("state_connected"),
+    };
+
+    menu_state.stop_label = match menu_state.action {
+        TrayAction::StopListening => fl!("tray_stop_listening"),
+        _ => fl!("tray_disconnect"),
+    };
+
+    menu_state
 }
 
 pub struct Stream {
@@ -165,12 +186,13 @@ pub struct AppState {
     pub main_window: Option<CustomWindow>,
     pub settings_window: Option<CustomWindow>,
     pub about_window: Option<CustomWindow>,
+    pub export_info_window: Option<CustomWindow>,
     pub logs: Vec<markdown::Item>,
     log_path: String,
     pub system_tray: Option<SystemTray>,
-    pub system_tray_stream: Option<SystemTrayStream>,
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
+    pub endpoint_id: Option<String>,
 }
 
 pub struct CustomWindow {
@@ -209,7 +231,10 @@ impl AppState {
 
     fn add_log(&mut self, log: &str) -> Task<AppMsg> {
         self.logs.extend(markdown::parse(log));
-        scrollable::snap_to(SCROLLABLE_ID.clone(), scrollable::RelativeOffset::END)
+        scrollable::snap_to(
+            SCROLLABLE_ID.clone(),
+            scrollable::RelativeOffset::END.into(),
+        )
     }
 
     fn get_shared_buf_size(&self) -> usize {
@@ -265,6 +290,39 @@ impl AppState {
             ConnectionMode::Adb => ConnectOption::Adb { port: config.port },
             #[cfg(feature = "usb")]
             ConnectionMode::Usb => ConnectOption::Usb,
+            ConnectionMode::Quic => {
+                let Some(ip) = config.ip_or_default() else {
+                    let e = "no address ip found";
+
+                    error!("failed to start audio stream: {e}");
+                    return self.add_log(e);
+                };
+
+                let secret_key = match &config.secret_key {
+                    Some(_secret_key) => match config.decode_secret_key() {
+                        Ok(secret_key) => secret_key,
+                        Err(e) => {
+                            error!("failed to decode secret key: {e}");
+                            return self.add_log(&format!("failed to decode secret key: {e}"));
+                        }
+                    },
+                    None => {
+                        let secret_key = SecretKey::generate();
+                        let key_string = data_encoding::HEXLOWER.encode(&secret_key.to_bytes());
+
+                        self.config.update(|c| {
+                            c.secret_key.replace(key_string);
+                        });
+                        secret_key
+                    }
+                };
+
+                ConnectOption::Quic {
+                    ip,
+                    port: config.port,
+                    secret_key: Box::new(secret_key),
+                }
+            }
         };
 
         self.connection_state = ConnectionState::WaitingOnStatus;
@@ -293,33 +351,20 @@ impl AppState {
 
     /// Sync the tray menu with `connection_state`, the single source of truth
     /// shared with the main window.
-    fn sync_tray(&mut self) {
+    fn sync_tray(&self) {
         let menu_state = tray_menu_state(self.connection_state);
-        let status = match self.connection_state {
-            ConnectionState::Default => fl!("state_disconnected"),
-            ConnectionState::WaitingOnStatus => fl!("waiting"),
-            ConnectionState::Listening => fl!("state_listening"),
-            ConnectionState::Connected => fl!("state_connected"),
-        };
-        let stop_label = match menu_state.action {
-            TrayAction::StopListening => fl!("tray_stop_listening"),
-            _ => fl!("tray_disconnect"),
-        };
 
-        if let Some(system_tray) = self.system_tray.as_mut() {
-            system_tray.update_menu_state(
-                &status,
-                menu_state.connect_enabled,
-                menu_state.stop_enabled,
-                &stop_label,
-            );
+        if let Some(system_tray) = &self.system_tray
+            && let Err(e) = system_tray.apply_state(menu_state)
+        {
+            error!("{e}");
         }
     }
 
     fn open_main_window(&mut self) -> Task<AppMsg> {
         let mut commands = Vec::new();
         let settings = window::Settings {
-            size: Size::new(800.0, 600.0),
+            size: Size::new(800.0, 650.0),
             position: window::Position::Centered,
             icon: window_icon!("icon"),
             ..Default::default()
@@ -363,8 +408,8 @@ impl Application for AppState {
         &self.core
     }
 
-    fn style(&self) -> Option<cosmic::iced_runtime::Appearance> {
-        Some(cosmic::style::iced::application::appearance(
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::style::iced::application::style(
             &cosmic::theme::Theme::dark(),
         ))
     }
@@ -418,24 +463,22 @@ impl Application for AppState {
             None => None,
         };
 
-        // initialize system tray
-        let (system_tray, system_tray_stream) = match SystemTray::new() {
-            Ok((mut tray, stream)) => {
-                tray.update_menu_state(
-                    &fl!("state_disconnected"),
-                    true,
-                    false,
-                    &fl!("tray_disconnect"),
-                );
-                (Some(tray), Some(stream))
+        let mut commands = Vec::new();
+
+        let system_tray = match SystemTray::new() {
+            Ok((tray, tray_stream)) => {
+                let stream = cosmic::Task::stream(tray_stream)
+                    .map(|m| cosmic::Action::App(AppMsg::SystemTray(m)));
+
+                commands.push(stream);
+
+                Some(tray)
             }
             Err(e) => {
-                error!("failed to create system tray: {e}");
-                (None, None)
+                error!("can't create system tray {e}");
+                None
             }
         };
-
-        let mut commands = Vec::new();
 
         let config = flags.config.data().clone();
         let mut app = Self {
@@ -456,12 +499,13 @@ impl Application for AppState {
             main_window: None,
             settings_window: None,
             about_window: None,
+            export_info_window: None,
             logs: Vec::new(),
             log_path: flags.log_path.clone(),
             system_tray,
-            system_tray_stream,
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
+            endpoint_id: None,
         };
 
         commands
@@ -547,7 +591,11 @@ impl Application for AppState {
                     self.sync_tray();
                     return self.add_log(&e);
                 }
-                StreamerMsg::Listening { ip, port } => {
+                StreamerMsg::Listening {
+                    ip,
+                    port,
+                    endpoint_id,
+                } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.pause() {
                         error!("{e}");
                     }
@@ -557,10 +605,19 @@ impl Application for AppState {
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("listening on {ip}:{port}");
-                        return self.add_log(format!("Listening on `{ip}:{port}`").as_str());
+                        let _ = self.add_log(format!("Listening on `{ip}:{port}`").as_str());
+                    }
+                    if let Some(endpoint_id) = endpoint_id {
+                        self.endpoint_id.replace(endpoint_id.clone());
+                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
                     }
                 }
-                StreamerMsg::Connected { ip, port, mode: _ } => {
+                StreamerMsg::Connected {
+                    ip,
+                    port,
+                    mode: _,
+                    endpoint_id: _,
+                } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
                     }
@@ -575,7 +632,7 @@ impl Application for AppState {
                         // show notification when app is minimized
                         let _ = Notification::new()
                             .summary("AndroidMic")
-                            .body(format!("Connected on {address}").as_str())
+                            .body(format!("Connected to {address}").as_str())
                             .auto_icon()
                             .show()
                             .map_err(|e| {
@@ -586,8 +643,8 @@ impl Application for AppState {
                     self.connection_state = ConnectionState::Connected;
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
-                        info!("connected on {ip}:{port}");
-                        return self.add_log(format!("Connected on `{ip}:{port}`").as_str());
+                        info!("connected to {ip}:{port}");
+                        return self.add_log(format!("Connected to `{ip}:{port}`").as_str());
                     }
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
@@ -817,7 +874,7 @@ impl Application for AppState {
                 let mut effects = Vec::new();
 
                 if let Some(main_window) = &self.main_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             main_window.window_id,
                         )),
@@ -825,7 +882,7 @@ impl Application for AppState {
                     self.main_window = None;
                 }
                 if let Some(settings_window) = &self.settings_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             settings_window.window_id,
                         )),
@@ -833,7 +890,7 @@ impl Application for AppState {
                     self.settings_window = None;
                 }
                 if let Some(about_window) = &self.about_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             about_window.window_id,
                         )),
@@ -855,7 +912,7 @@ impl Application for AppState {
 
                 effects.push(self.update_audio_stream());
 
-                return cosmic::iced_runtime::Task::batch(effects);
+                return cosmic::iced::runtime::Task::batch(effects);
             }
             AppMsg::Menu(menu_msg) => match menu_msg {
                 super::message::MenuMsg::ClearLogs => self.logs.clear(),
@@ -879,7 +936,7 @@ impl Application for AppState {
                 SystemTrayMsg::Show => {
                     if let Some(main_window) = &self.main_window {
                         // avoid duplicate window
-                        return cosmic::iced_runtime::task::effect(
+                        return cosmic::iced::runtime::task::effect(
                             cosmic::iced::runtime::Action::Window(window::Action::GainFocus(
                                 main_window.window_id,
                             )),
@@ -891,7 +948,9 @@ impl Application for AppState {
                     }
                 }
                 SystemTrayMsg::Exit => {
-                    return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
+                    return cosmic::iced::runtime::task::effect(
+                        cosmic::iced::runtime::Action::Exit,
+                    );
                 }
                 SystemTrayMsg::Connect => return self.connect(),
                 SystemTrayMsg::Disconnect => return self.disconnect(),
@@ -899,7 +958,7 @@ impl Application for AppState {
             AppMsg::ShowWindow => {
                 if let Some(main_window) = &self.main_window {
                     // avoid duplicate window
-                    return cosmic::iced_runtime::task::effect(
+                    return cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::GainFocus(
                             main_window.window_id,
                         )),
@@ -911,8 +970,32 @@ impl Application for AppState {
                 }
             }
             AppMsg::Exit => {
-                return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
+                return cosmic::iced::runtime::task::effect(cosmic::iced::runtime::Action::Exit);
             }
+            AppMsg::ToggleExportInfoWindow => match &self.export_info_window {
+                Some(export_window) => {
+                    let id = export_window.window_id;
+                    self.export_info_window = None;
+                    return cosmic::iced::runtime::task::effect(
+                        cosmic::iced::runtime::Action::Window(window::Action::Close(id)),
+                    );
+                }
+                None => {
+                    let settings = window::Settings {
+                        size: Size::new(650.0, 600.0),
+                        position: window::Position::Centered,
+                        icon: window_icon!("icon"),
+                        ..Default::default()
+                    };
+
+                    let (new_id, command) = cosmic::iced::window::open(settings);
+                    self.export_info_window = Some(CustomWindow { window_id: new_id });
+                    let set_window_title = self.set_window_title(fl!("export_info"), new_id);
+                    return command
+                        .map(|_| cosmic::action::Action::None)
+                        .chain(set_window_title);
+                }
+            },
         }
 
         Task::none()
@@ -940,19 +1023,17 @@ impl Application for AppState {
             return about_window();
         }
 
+        if let Some(window) = &self.export_info_window
+            && window.window_id == id
+        {
+            return export_info_window(self);
+        }
+
         cosmic::widget::text(format!("no view for window {id:?}")).into()
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        #[allow(unused_mut)]
-        let mut subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
-
-        if let Some(system_tray_stream) = &self.system_tray_stream {
-            subscriptions.push(Subscription::run_with_id(
-                "system-tray",
-                system_tray_stream.clone().sub().map(AppMsg::SystemTray),
-            ));
-        }
+        let subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
 
         Subscription::batch(subscriptions)
     }

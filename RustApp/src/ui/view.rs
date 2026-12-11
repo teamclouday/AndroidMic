@@ -8,8 +8,8 @@ use cosmic::{
         widget::{pick_list, text_input},
     },
     widget::{
-        self, about::About, button, canvas, column, container, context_menu, horizontal_space,
-        markdown, menu, radio, row, scrollable, settings, text, toggler, tooltip, vertical_space,
+        self, Column, Row, about::About, button, canvas, container, context_menu, markdown, menu,
+        radio, scrollable, settings, space, text, toggler, tooltip,
     },
 };
 use cpal::traits::DeviceTrait;
@@ -27,6 +27,20 @@ use crate::{
     utils::APP,
     widget_icon_button, widget_icon_handle,
 };
+
+fn row<'a, Message, Theme, Renderer>() -> Row<'a, Message, Theme, Renderer>
+where
+    Renderer: cosmic::iced::core::Renderer,
+{
+    Row::new()
+}
+
+fn column<'a, Message, Theme, Renderer>() -> Column<'a, Message, Theme, Renderer>
+where
+    Renderer: cosmic::iced::core::Renderer,
+{
+    Column::new()
+}
 
 pub static SCROLLABLE_ID: LazyLock<cosmic::widget::Id> = LazyLock::new(cosmic::widget::Id::unique);
 
@@ -52,13 +66,23 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .align_x(Horizontal::Center)
                 .push_maybe(
                     (connection_mode == ConnectionMode::Tcp
-                        || connection_mode == ConnectionMode::Udp)
+                        || connection_mode == ConnectionMode::Udp
+                        || connection_mode == ConnectionMode::Quic)
                         .then(|| network_adapter(app)),
                 )
                 .push(audio(app))
-                .push(vertical_space())
-                .push(connection_type(app)),
+                .push(space::vertical())
+                .push(connection_type(app))
+                .push(export_info(app)),
         )
+        .into()
+}
+
+fn export_info(_app: &AppState) -> Element<'_, AppMsg> {
+    row()
+        .align_y(Vertical::Center)
+        .push(text("Show infos"))
+        .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow))
         .into()
 }
 
@@ -69,9 +93,11 @@ fn logs(app: &AppState) -> Element<'_, AppMsg> {
                 container(
                     markdown::view(
                         &app.logs,
-                        markdown::Settings::with_text_size(12),
-                        markdown::Style::from_palette(
-                            cosmic::iced::Theme::TokyoNightStorm.palette(),
+                        markdown::Settings::with_text_size(
+                            12,
+                            markdown::Style::from_palette(
+                                cosmic::iced::Theme::TokyoNightStorm.palette(),
+                            ),
                         ),
                     )
                     .map(|url| AppMsg::LinkClicked(url.to_string())),
@@ -99,7 +125,7 @@ fn logs(app: &AppState) -> Element<'_, AppMsg> {
 fn wave(app: &AppState) -> Element<'_, AppMsg> {
     container(canvas(&app.audio_wave).width(Length::Fill))
         .width(Length::Fill)
-        .height(Length::FillPortion(1))
+        .height(Length::Fill)
         .into()
 }
 
@@ -131,7 +157,7 @@ fn audio(app: &AppState) -> Element<'_, AppMsg> {
                             AppMsg::SelectedHost,
                         )
                         .width(Length::Fill),
-                        selected_host.as_ref().map_or("None", |host| &host.name()),
+                        selected_host.as_ref().map_or("None", |host| host.name()),
                         tooltip::Position::Top,
                     )
                     .class(cosmic::theme::Container::Tooltip),
@@ -148,8 +174,10 @@ fn audio(app: &AppState) -> Element<'_, AppMsg> {
                 .spacing(5)
                 .push(
                     tooltip(
-                        pick_list(app.audio_devices.clone(), selected_device, AppMsg::Device)
-                            .width(Length::Fill),
+                        pick_list(app.audio_devices.clone(), selected_device, |d| {
+                            AppMsg::Device(Box::new(d))
+                        })
+                        .width(Length::Fill),
                         selected_device
                             .as_ref()
                             .map_or("None", |device| &device.name),
@@ -249,7 +277,13 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     {
                         Option::<Element<AppMsg>>::None
                     }
-                }),
+                })
+                .push(radio(
+                    text(fl!("connection_quic")),
+                    &ConnectionMode::Quic,
+                    Some(connection_mode),
+                    |mode| AppMsg::ChangeConnectionMode(*mode),
+                )),
         )
         .push(connect_button(app))
         .into()
@@ -279,7 +313,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("sample_rate")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(pick_list(
                                 SampleRate::VALUES,
                                 Some(&config.sample_rate),
@@ -290,7 +324,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("channel_count")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(pick_list(
                                 ChannelCount::VALUES,
                                 Some(&config.channel_count),
@@ -301,7 +335,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("audio_format")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(pick_list(
                                 AudioFormat::VALUES,
                                 Some(&config.audio_format),
@@ -310,12 +344,12 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                     )
                     .add(
                         row()
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 button::text(fl!("use_recommended_audio_format"))
                                     .on_press(ConfigMsg::UseRecommendedFormat),
                             )
-                            .push(horizontal_space()),
+                            .push(space::horizontal()),
                     ),
             )
             .push(
@@ -327,7 +361,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                             .align_y(Vertical::Center)
                             .spacing(5)
                             .push(text(fl!("port")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 text_input("", &app.port_input)
                                     .on_input(ConfigMsg::PortTextInput)
@@ -359,14 +393,14 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("denoise_enabled")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(toggler(config.denoise).on_toggle(ConfigMsg::DeNoise)),
                     )
                     .add_maybe((config.denoise).then(|| {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("denoise_type")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(pick_list(
                                 DenoiseKind::VALUES,
                                 Some(&config.denoise_kind),
@@ -399,7 +433,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("voice_activity_detection_enabled")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 toggler(config.speex_vad_enabled)
                                     .on_toggle(ConfigMsg::SpeexVADEnabled),
@@ -427,7 +461,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("auto_gain_control")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 toggler(config.speex_agc_enabled)
                                     .on_toggle(ConfigMsg::SpeexAGCEnabled),
@@ -451,7 +485,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("amplify")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(toggler(config.amplify).on_toggle(ConfigMsg::Amplify)),
                     )
                     .add_maybe((config.amplify).then(|| {
@@ -476,7 +510,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("dereverberation_enabled")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 toggler(config.speex_dereverb_enabled)
                                     .on_toggle(ConfigMsg::SpeexDereverbEnabled),
@@ -506,7 +540,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                     row()
                         .align_y(Vertical::Center)
                         .push(text("Audio Effect"))
-                        .push(horizontal_space())
+                        .push(space::horizontal())
                         .push(pick_list(
                             AudioEffect::VALUES,
                             Some(&config.post_effect),
@@ -522,7 +556,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                             row()
                                 .align_y(Vertical::Center)
                                 .push(text(fl!("start_at_login")))
-                                .push(horizontal_space())
+                                .push(space::horizontal())
                                 .push(
                                     toggler(config.start_at_login)
                                         .on_toggle(ConfigMsg::StartAtLogin),
@@ -535,7 +569,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("start_minimized")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 toggler(config.start_minimized)
                                     .on_toggle(ConfigMsg::StartMinimized),
@@ -545,14 +579,14 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("auto_connect")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(toggler(config.auto_connect).on_toggle(ConfigMsg::AutoConnect)),
                     )
                     .add(
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("theme")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(pick_list(
                                 AppTheme::VALUES,
                                 Some(&config.theme),
@@ -570,7 +604,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
 static ABOUT: LazyLock<About> = LazyLock::new(|| {
     About::default()
         .name(APP)
-        .icon(widget_icon_handle!("icon"))
+        .icon(widget_icon_handle!("icon").symbolic(false))
         .license("GPL-3.0-only")
         .links([
             (
@@ -599,4 +633,16 @@ pub fn about_window() -> Element<'static, AppMsg> {
     }))
     .padding(20)
     .into()
+}
+
+pub fn export_info_window(app: &AppState) -> Element<'_, AppMsg> {
+    column()
+        .align_x(Horizontal::Center)
+        .padding(20)
+        .push_maybe(app.endpoint_id.as_ref().map(|endpoint_id| {
+            row()
+                .push(text("Endpoint ID: "))
+                .push(text(endpoint_id).selectable())
+        }))
+        .into()
 }

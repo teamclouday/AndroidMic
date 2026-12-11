@@ -188,12 +188,14 @@ impl StreamerTrait for UsbStreamer {
             StreamerMsg::Listening {
                 ip: None,
                 port: None,
+                endpoint_id: None,
             }
         } else {
             StreamerMsg::Connected {
                 ip: None,
                 port: None,
                 mode: ConnectionMode::Usb,
+                endpoint_id: None,
             }
         }
     }
@@ -268,6 +270,7 @@ impl StreamerTrait for UsbStreamer {
                                             ip: None,
                                             port: None,
                                             mode: ConnectionMode::Usb,
+                                            endpoint_id: None,
                                         }))
                                     } else {
                                         Ok(message)
@@ -297,6 +300,7 @@ impl StreamerTrait for UsbStreamer {
                 Ok(Some(StreamerMsg::Listening {
                     ip: None,
                     port: None,
+                    endpoint_id: None,
                 }))
             }
         }

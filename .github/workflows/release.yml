@@ -46,7 +46,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: taiki-e/install-action@just
 
       - name: Install dependencies (Linux)
         if: matrix.platform == 'linux'
@@ -56,11 +55,13 @@ jobs:
 
       - name: Install dependencies (Windows)
         if: matrix.platform == 'windows'
-        run: choco install protoc -y
+        run: choco install protoc unzip -y
 
       - name: Install dependencies (macOS)
         if: matrix.platform == 'macos'
         run: brew install protobuf --quiet
+        
+      - uses: taiki-e/install-action@just
 
       - name: Install Rust toolchain
         run: |

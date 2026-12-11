@@ -290,7 +290,7 @@ impl AudioBytes for u32 {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AudioPacketFormat {
     pub sample_rate: SampleRate,
     pub audio_format: AudioFormat,
