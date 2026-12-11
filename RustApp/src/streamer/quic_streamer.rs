@@ -45,22 +45,14 @@ impl QuicStreamer {
     pub async fn new(
         ip: IpAddr,
         port: u16,
-        secret_key: Option<String>,
+        secret_key: SecretKey,
         stream_config: AudioStream,
     ) -> Result<Self, ConnectError> {
-        let secret_key = secret_key
-            .map(|key| SecretKey::from_str(&key))
-            .transpose()
-            .map_err(|e| ConnectError::Iroh(e.to_string()))?;
-
-        let mut builder = Endpoint::builder(presets::N0)
+        let builder = Endpoint::builder(presets::N0)
             .alpns(vec![ALPN.to_vec()])
             .bind_addr((ip, port))
-            .map_err(|e| ConnectError::Iroh(e.to_string()))?;
-
-        if let Some(secret_key) = secret_key {
-            builder = builder.secret_key(secret_key);
-        }
+            .map_err(|e| ConnectError::Iroh(e.to_string()))?
+            .secret_key(secret_key);
 
         let endpoint = builder
             .bind()
@@ -204,7 +196,7 @@ impl QuicStreamer {
                 self.disconnect();
 
                 let (ip, port, secret) = self.infos();
-                return Ok(Some(StreamerMsg::Listening { ip, port, secret }));
+                return Ok(Some(StreamerMsg::Listening { ip, port, endpoint_id: secret }));
             }
         };
 
@@ -232,7 +224,7 @@ impl QuicStreamer {
             Ok(Some(StreamerMsg::Connected {
                 ip,
                 port,
-                secret,
+                endpoint_id: secret,
                 mode: ConnectionMode::Quic,
             }))
         } else {
@@ -269,12 +261,12 @@ impl StreamerTrait for QuicStreamer {
         let (ip, port, secret) = self.infos();
 
         if self.is_listening {
-            StreamerMsg::Listening { ip, port, secret }
+            StreamerMsg::Listening { ip, port, endpoint_id: secret }
         } else {
             StreamerMsg::Connected {
                 ip,
                 port,
-                secret,
+                endpoint_id: secret,
                 mode: ConnectionMode::Quic,
             }
         }
@@ -296,9 +288,7 @@ impl StreamerTrait for QuicStreamer {
 
 #[tokio::test]
 async fn test_stable_key() {
-
-    let secret_key = SecretKey::generate();
-    let key = "ad6bd8420b70f5acf0558a0a28e7876451506eb79cea6d8c5c38151280be1ebc";
+    let key = "b55a6126fb649563b70dec8ee2d802f17e298a8f0fdfcf1aebb68e48f889b645";
     let secret_key = SecretKey::from_str(key).unwrap();
 
     let endpoint = Endpoint::builder(presets::N0)
@@ -311,11 +301,19 @@ async fn test_stable_key() {
     assert_eq!(endpoint.id().to_string(), key);
 }
 
+#[test]
 fn gen_key() {
-
-
     let secret_key = SecretKey::generate();
-    let s = secret_key.to_bytes();
+    let key_string = data_encoding::HEXLOWER.encode(&secret_key.to_bytes());
 
-    hex
+    let bytes = data_encoding::HEXLOWER
+        .decode(key_string.as_bytes())
+        .unwrap();
+    // SecretKey::from_bytes(bytes)
+    let secret_key2 = SecretKey::try_from(bytes.as_slice()).unwrap();
+
+    println!("{}", key_string);
+
+    println!("{:?}", secret_key);
+    println!("{:?}", secret_key2);
 }
