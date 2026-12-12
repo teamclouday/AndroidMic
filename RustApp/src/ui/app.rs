@@ -17,8 +17,7 @@ use cosmic::{
     Application, ApplicationExt, Element,
     app::{Core, Settings, Task},
     executor,
-    iced::{Size, Subscription, futures::StreamExt, window},
-    iced_widget::scrollable,
+    iced::{Size, Subscription, futures::StreamExt, widget::scrollable, window},
     theme,
     widget::markdown,
 };
@@ -28,7 +27,7 @@ use cpal::HostId;
 
 use super::{
     message::{AppMsg, ConfigMsg},
-    tray::{SystemTray, SystemTrayMsg, SystemTrayStream, TrayAction, TrayMenuState},
+    tray::{SystemTrayMsg, TrayAction, TrayMenuState},
     view::{main_window, settings_window},
     wave::AudioWave,
 };
@@ -42,7 +41,10 @@ use crate::{
     metrics::{MetricsSnapshot, StreamMetrics},
     single_instance,
     streamer::{self, ConnectOption, DEFAULT_PC_PORT, StreamerCommand, StreamerMsg},
-    ui::view::{SCROLLABLE_ID, about_window},
+    ui::{
+        tray::SystemTray,
+        view::{SCROLLABLE_ID, about_window},
+    },
     utils::APP_ID,
     window_icon,
 };
@@ -121,29 +123,47 @@ pub enum ConnectionState {
     Listening,
 }
 
-fn tray_menu_state(state: ConnectionState) -> TrayMenuState {
-    match state {
+fn tray_menu_state(connection_state: ConnectionState) -> TrayMenuState {
+    let mut menu_state = match connection_state {
         ConnectionState::Default => TrayMenuState {
             connect_enabled: true,
             stop_enabled: false,
             action: TrayAction::Connect,
+            ..Default::default()
         },
         ConnectionState::WaitingOnStatus => TrayMenuState {
             connect_enabled: false,
             stop_enabled: false,
             action: TrayAction::None,
+            ..Default::default()
         },
         ConnectionState::Listening => TrayMenuState {
             connect_enabled: false,
             stop_enabled: true,
             action: TrayAction::StopListening,
+            ..Default::default()
         },
         ConnectionState::Connected => TrayMenuState {
             connect_enabled: false,
             stop_enabled: true,
             action: TrayAction::Disconnect,
+            ..Default::default()
         },
-    }
+    };
+
+    menu_state.status = match connection_state {
+        ConnectionState::Default => fl!("state_disconnected"),
+        ConnectionState::WaitingOnStatus => fl!("waiting"),
+        ConnectionState::Listening => fl!("state_listening"),
+        ConnectionState::Connected => fl!("state_connected"),
+    };
+
+    menu_state.stop_label = match menu_state.action {
+        TrayAction::StopListening => fl!("tray_stop_listening"),
+        _ => fl!("tray_disconnect"),
+    };
+
+    menu_state
 }
 
 pub struct Stream {
@@ -175,7 +195,6 @@ pub struct AppState {
     pub logs: Vec<markdown::Item>,
     log_path: String,
     pub system_tray: Option<SystemTray>,
-    pub system_tray_stream: Option<SystemTrayStream>,
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
 }
@@ -218,7 +237,10 @@ impl AppState {
 
     fn add_log(&mut self, log: &str) -> Task<AppMsg> {
         self.logs.extend(markdown::parse(log));
-        scrollable::snap_to(SCROLLABLE_ID.clone(), scrollable::RelativeOffset::END)
+        scrollable::snap_to(
+            SCROLLABLE_ID.clone(),
+            scrollable::RelativeOffset::END.into(),
+        )
     }
 
     fn get_shared_buf_size(&self) -> usize {
@@ -310,26 +332,13 @@ impl AppState {
 
     /// Sync the tray menu with `connection_state`, the single source of truth
     /// shared with the main window.
-    fn sync_tray(&mut self) {
+    fn sync_tray(&self) {
         let menu_state = tray_menu_state(self.connection_state);
-        let status = match self.connection_state {
-            ConnectionState::Default => fl!("state_disconnected"),
-            ConnectionState::WaitingOnStatus => fl!("waiting"),
-            ConnectionState::Listening => fl!("state_listening"),
-            ConnectionState::Connected => fl!("state_connected"),
-        };
-        let stop_label = match menu_state.action {
-            TrayAction::StopListening => fl!("tray_stop_listening"),
-            _ => fl!("tray_disconnect"),
-        };
 
-        if let Some(system_tray) = self.system_tray.as_mut() {
-            system_tray.update_menu_state(
-                &status,
-                menu_state.connect_enabled,
-                menu_state.stop_enabled,
-                &stop_label,
-            );
+        if let Some(system_tray) = &self.system_tray
+            && let Err(e) = system_tray.apply_state(menu_state)
+        {
+            error!("{e}");
         }
     }
 
@@ -396,8 +405,8 @@ impl Application for AppState {
         &self.core
     }
 
-    fn style(&self) -> Option<cosmic::iced_runtime::Appearance> {
-        Some(cosmic::style::iced::application::appearance(
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::style::iced::application::style(
             &cosmic::theme::Theme::dark(),
         ))
     }
@@ -451,24 +460,22 @@ impl Application for AppState {
             None => None,
         };
 
-        // initialize system tray
-        let (system_tray, system_tray_stream) = match SystemTray::new() {
-            Ok((mut tray, stream)) => {
-                tray.update_menu_state(
-                    &fl!("state_disconnected"),
-                    true,
-                    false,
-                    &fl!("tray_disconnect"),
-                );
-                (Some(tray), Some(stream))
+        let mut commands = Vec::new();
+
+        let system_tray = match SystemTray::new() {
+            Ok((tray, tray_stream)) => {
+                let stream = cosmic::Task::stream(tray_stream)
+                    .map(|m| cosmic::Action::App(AppMsg::SystemTray(m)));
+
+                commands.push(stream);
+
+                Some(tray)
             }
             Err(e) => {
-                error!("failed to create system tray: {e}");
-                (None, None)
+                error!("can't create system tray {e}");
+                None
             }
         };
-
-        let mut commands = Vec::new();
 
         let config = flags.config.data().clone();
         let mut app = Self {
@@ -494,7 +501,6 @@ impl Application for AppState {
             logs: Vec::new(),
             log_path: flags.log_path.clone(),
             system_tray,
-            system_tray_stream,
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
         };
@@ -548,9 +554,36 @@ impl Application for AppState {
 
         match message {
             AppMsg::ChangeConnectionMode(connection_mode) => {
+                let previous_mode = self.config.data().connection_mode;
+
+                // Selecting the already active mode is a no-op. Rebuilding the
+                // streamer here would unnecessarily drop a live connection.
+                if previous_mode == connection_mode {
+                    return Task::none();
+                }
+
                 self.config.update(|config| {
                     config.connection_mode = connection_mode;
                 });
+
+                // A mode change while Listening/Connected/WaitingOnStatus must
+                // not leave the old streamer alive. Otherwise the old mode keeps
+                // its listener (ADB binds 127.0.0.1 and installs `adb reverse`),
+                // the UI stays in the old state, and the phone has no listener
+                // for the newly selected mode.
+                if self.connection_state != ConnectionState::Default {
+                    let auto_connect = self.config.data().auto_connect;
+                    info!(
+                        "connection mode changed from {previous_mode} to {connection_mode}; resetting active streamer"
+                    );
+                    // disconnect() only queues Stop and resets UI state; no task
+                    // needs to be polled.
+                    let _ = self.disconnect();
+
+                    if auto_connect {
+                        return self.connect();
+                    }
+                }
             }
             AppMsg::RefreshAudioDevices => {
                 #[cfg(not(target_os = "linux"))]
@@ -860,7 +893,7 @@ impl Application for AppState {
                 let mut effects = Vec::new();
 
                 if let Some(main_window) = &self.main_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             main_window.window_id,
                         )),
@@ -868,7 +901,7 @@ impl Application for AppState {
                     self.main_window = None;
                 }
                 if let Some(settings_window) = &self.settings_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             settings_window.window_id,
                         )),
@@ -876,7 +909,7 @@ impl Application for AppState {
                     self.settings_window = None;
                 }
                 if let Some(about_window) = &self.about_window {
-                    effects.push(cosmic::iced_runtime::task::effect(
+                    effects.push(cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::Close(
                             about_window.window_id,
                         )),
@@ -898,7 +931,7 @@ impl Application for AppState {
 
                 effects.push(self.update_audio_stream());
 
-                return cosmic::iced_runtime::Task::batch(effects);
+                return cosmic::iced::runtime::Task::batch(effects);
             }
             AppMsg::Menu(menu_msg) => match menu_msg {
                 super::message::MenuMsg::ClearLogs => self.logs.clear(),
@@ -922,7 +955,7 @@ impl Application for AppState {
                 SystemTrayMsg::Show => {
                     if let Some(main_window) = &self.main_window {
                         // avoid duplicate window
-                        return cosmic::iced_runtime::task::effect(
+                        return cosmic::iced::runtime::task::effect(
                             cosmic::iced::runtime::Action::Window(window::Action::GainFocus(
                                 main_window.window_id,
                             )),
@@ -934,7 +967,9 @@ impl Application for AppState {
                     }
                 }
                 SystemTrayMsg::Exit => {
-                    return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
+                    return cosmic::iced::runtime::task::effect(
+                        cosmic::iced::runtime::Action::Exit,
+                    );
                 }
                 SystemTrayMsg::Connect => return self.connect(),
                 SystemTrayMsg::Disconnect => return self.disconnect(),
@@ -942,7 +977,7 @@ impl Application for AppState {
             AppMsg::ShowWindow => {
                 if let Some(main_window) = &self.main_window {
                     // avoid duplicate window
-                    return cosmic::iced_runtime::task::effect(
+                    return cosmic::iced::runtime::task::effect(
                         cosmic::iced::runtime::Action::Window(window::Action::GainFocus(
                             main_window.window_id,
                         )),
@@ -961,7 +996,7 @@ impl Application for AppState {
                 }
             }
             AppMsg::Exit => {
-                return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
+                return cosmic::iced::runtime::task::effect(cosmic::iced::runtime::Action::Exit);
             }
         }
 
@@ -994,15 +1029,7 @@ impl Application for AppState {
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        #[allow(unused_mut)]
-        let mut subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
-
-        if let Some(system_tray_stream) = &self.system_tray_stream {
-            subscriptions.push(Subscription::run_with_id(
-                "system-tray",
-                system_tray_stream.clone().sub().map(AppMsg::SystemTray),
-            ));
-        }
+        let subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
 
         if self.metrics_visible() {
             subscriptions.push(
