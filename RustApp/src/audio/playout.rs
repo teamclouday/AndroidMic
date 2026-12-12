@@ -160,7 +160,7 @@ impl Fit {
     };
 
     fn frames_at(&self, t: f64) -> Option<f64> {
-        (!self.rate.is_nan()).then(|| self.frames + self.rate * (t - self.t))
+        (!self.rate.is_nan()).then_some(self.frames + self.rate * (t - self.t))
     }
 }
 
@@ -632,7 +632,7 @@ impl Interpolator {
     fn new(channels: usize) -> Self {
         let mut table = vec![0.0; (PHASES + 1) * TAPS];
 
-        for (phase, kernel) in table.chunks_exact_mut(TAPS).enumerate() {
+        for (phase, kernel) in table.as_chunks_mut::<TAPS>().0.iter_mut().enumerate() {
             let frac = phase as f64 / PHASES as f64;
             let mut sum = 0.0;
             let mut taps = [0.0f64; TAPS];
