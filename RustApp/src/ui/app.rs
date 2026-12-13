@@ -1029,7 +1029,7 @@ impl Application for AppState {
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        let subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
+        let mut subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
 
         if self.metrics_visible() {
             subscriptions.push(

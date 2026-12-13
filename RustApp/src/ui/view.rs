@@ -644,7 +644,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                         row()
                             .align_y(Vertical::Center)
                             .push(text(fl!("show_stream_metrics")))
-                            .push(horizontal_space())
+                            .push(space::horizontal())
                             .push(
                                 toggler(config.show_stream_metrics)
                                     .on_toggle(ConfigMsg::ShowStreamMetrics),
