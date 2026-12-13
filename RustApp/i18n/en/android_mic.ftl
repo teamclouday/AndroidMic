@@ -78,9 +78,11 @@ clear_logs = Clear logs
 target_latency = Jitter buffer
 
 show_stream_metrics = Show connection monitor
-metrics_buffer_flow_tip = Your phone records continuously and sends audio in chunks. The queued audio drops as the computer plays it and rises when a new chunk arrives.
-metrics_buffer_target_tip = You can adjust the buffer target in Settings. A higher target handles uneven delivery better and adds playback delay.
-metrics_buffer_silence_tip = Silence inserted when the buffer ran low since the last refresh.
+metrics_buffer_tooltip =
+    Your phone records continuously and sends audio in chunks. The queued audio drops as the computer plays it and rises when a new chunk arrives.
+    You can adjust the buffer target in Settings. A higher target handles uneven delivery better and adds playback delay.
+    Silence inserted when the buffer ran low since the last refresh.
+    Audio processing (such as denoising) and output device latency are not included; to check if a virtual mic adds delay, temporarily switch output to speakers or headphones.
 metrics_waiting = Waiting for audio stream...
 metrics_buffered_audio = Audio queued
 metrics_buffer_target = Buffer target

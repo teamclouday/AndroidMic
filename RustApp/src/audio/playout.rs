@@ -247,7 +247,7 @@ pub struct Playout {
     target: usize,
     max_excess: usize,
     stall_limit: usize,
-    state: PlaybackState,
+    playing: bool,
     /// frames played as silence because they arrived too late, they are dropped on arrival
     debt: usize,
     /// consecutive frames that were missing
@@ -277,13 +277,6 @@ pub struct Playout {
     out_frame: Vec<f32>,
     stats: Stats,
     metrics: Option<Arc<StreamMetrics>>,
-}
-
-#[derive(PartialEq, Eq)]
-enum PlaybackState {
-    Priming,
-    Playing,
-    Rebuffering,
 }
 
 #[derive(Default)]
@@ -341,7 +334,7 @@ impl Playout {
             target,
             max_excess: target.max(to_frames(MIN_MAX_EXCESS)).min(capacity - target),
             stall_limit: (2 * target).max(to_frames(STALL_LIMIT)),
-            state: PlaybackState::Priming,
+            playing: false,
             debt: 0,
             starved: 0,
             interp: Interpolator::new(channels),
@@ -378,21 +371,18 @@ impl Playout {
 
         let mut available = self.available();
 
-        if self.state != PlaybackState::Playing {
+        if !self.playing {
             if available < self.target {
                 data.fill(F::from_f32(0.0));
-                let silence_frames = if self.state == PlaybackState::Rebuffering {
-                    frames
-                } else {
-                    0
-                };
+                // Exclude initial buffering before the first playback.
+                let silence_frames = if self.since_start > 0 { frames } else { 0 };
                 self.record_playout_metrics(silence_frames);
                 return;
             }
             // start exactly at the target latency, the drift estimate is kept
             self.skip(available - self.target);
             available = self.target;
-            self.state = PlaybackState::Playing;
+            self.playing = true;
             self.debt = 0;
             self.starved = 0;
             self.interp.reset();
@@ -422,7 +412,7 @@ impl Playout {
         let late_frames_before = self.stats.late_frames;
         let mut rebuffering_frames = 0;
         for out in data.chunks_exact_mut(channels) {
-            if self.state == PlaybackState::Rebuffering {
+            if !self.playing {
                 out.fill(F::from_f32(0.0));
                 rebuffering_frames += 1;
                 continue;
@@ -440,7 +430,7 @@ impl Playout {
             }
         }
 
-        if probing && self.state == PlaybackState::Playing {
+        if probing && self.playing {
             // the level is lowest at the end of a callback, right before new audio comes in
             let level = self.available() as i64 - self.debt as i64;
             self.min_level = self.min_level.min(level);
@@ -557,7 +547,7 @@ impl Playout {
                 // the stream stopped, or keeps arriving slower than we can correct
                 if self.starved > self.stall_limit || self.debt > self.stall_limit {
                     // wait for the stream and buffer it again
-                    self.state = PlaybackState::Rebuffering;
+                    self.playing = false;
                     self.debt = 0;
                     self.starved = 0;
                     self.stats.restarts += 1;

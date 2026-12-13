@@ -68,9 +68,11 @@ hight_contrast_dark_theme = Sombre à contraste élevé
 hight_contrast_light_theme = Clair à contraste élevé
 
 show_stream_metrics = Afficher le moniteur de connexion
-metrics_buffer_flow_tip = Le téléphone enregistre en continu et envoie le son par blocs. La quantité de son en attente diminue pendant la lecture et augmente à chaque bloc reçu.
-metrics_buffer_target_tip = Vous pouvez régler la cible du tampon dans les paramètres. Une cible plus élevée compense mieux les irrégularités du réseau et augmente le délai de lecture.
-metrics_buffer_silence_tip = Silence ajouté faute d’audio depuis la dernière actualisation.
+metrics_buffer_tooltip =
+    Le téléphone enregistre en continu et envoie le son par blocs. La quantité de son en attente diminue pendant la lecture et augmente à chaque bloc reçu.
+    Vous pouvez régler la cible du tampon dans les paramètres. Une cible plus élevée compense mieux les irrégularités du réseau et augmente le délai de lecture.
+    Silence ajouté faute d’audio depuis la dernière actualisation.
+    Le traitement logiciel (ex. réduction de bruit) et la latence du périphérique de sortie ne sont pas inclus ; pour tester si un micro virtuel ajoute du délai, passez temporairement la sortie sur des haut-parleurs ou un casque.
 metrics_waiting = En attente du flux audio...
 metrics_buffered_audio = Audio en attente
 metrics_buffer_target = Cible du tampon

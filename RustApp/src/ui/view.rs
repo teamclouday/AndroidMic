@@ -180,13 +180,7 @@ fn metrics_bar(m: &MetricsSnapshot) -> Element<'_, AppMsg> {
         .width(Length::Fill)
         .padding([6, 12])
         .class(cosmic::theme::Container::Card),
-        container(text(format!(
-            "{}\n\n{}\n{}",
-            fl!("metrics_buffer_flow_tip"),
-            fl!("metrics_buffer_target_tip"),
-            fl!("metrics_buffer_silence_tip"),
-        )))
-        .max_width(360.0),
+        container(text(fl!("metrics_buffer_tooltip"))).max_width(360.0),
         tooltip::Position::Top,
     )
     .class(cosmic::theme::Container::Tooltip)
