@@ -225,6 +225,7 @@ impl TcpStreamer {
                     return Ok(Some(StreamerMsg::Listening {
                         ip: Some(self.ip),
                         port: Some(self.port),
+                        endpoint_id: None,
                     }));
                 }
                 Err(e) => {

@@ -7,7 +7,7 @@ authors = [
     "teamclouday <teamclouday@gmail.com>",
 ]
 license = "GPL-3.0-only"
-rust-version = "1.88.0"
+rust-version = "1.100.1"
 
 
 [package.metadata.packager]
@@ -83,7 +83,7 @@ directories = "6"
 prost = "0.14"
 tokio-util = { version = "0.7", features = ["codec", "net"] }
 chrono = "0.4"
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "6c38f9e5b6f539dddf3ebe48cec9abad680fafb2", default-features = false, features = [
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "b713738bb8d950d951d95b7b4b56da9839bffd73", default-features = false, features = [
     "winit",
     "wgpu",
     "tokio",
