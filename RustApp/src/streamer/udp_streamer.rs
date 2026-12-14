@@ -117,8 +117,14 @@ impl StreamerTrait for UdpStreamer {
                                                     break 'packet None;
                                                 }
 
-                                                let lost = sequence.wrapping_sub(expected);
-                                                if sequence > expected && lost <= MAX_LOST_PACKETS {
+                                                let lost = sequence.saturating_sub(expected);
+                                                if lost > 0
+                                                    && let Some(metrics) =
+                                                        &self.stream_config.metrics
+                                                {
+                                                    metrics.record_lost_packets(lost);
+                                                }
+                                                if (1..=MAX_LOST_PACKETS).contains(&lost) {
                                                     debug!("{lost} packets lost before {sequence}");
                                                     let frames = packet.buffer.len()
                                                         / (packet.channel_count.max(1) as usize
@@ -202,6 +208,9 @@ impl StreamerTrait for UdpStreamer {
             Err(_) => {
                 self.is_listening = true;
                 self.next_sequence = None;
+                if let Some(metrics) = &self.stream_config.metrics {
+                    metrics.reset_network();
+                }
                 Ok(Some(StreamerMsg::Listening {
                     ip: Some(self.ip),
                     port: Some(self.port),

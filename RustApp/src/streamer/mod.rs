@@ -2,7 +2,7 @@ use anyhow::Result;
 use enum_dispatch::enum_dispatch;
 use prost::DecodeError;
 use rtrb::chunks::ChunkError;
-use std::{fmt::Debug, io};
+use std::{fmt::Debug, io, sync::Arc};
 use tcp_streamer::TcpStreamer;
 use thiserror::Error;
 use udp_streamer::UdpStreamer;
@@ -30,6 +30,7 @@ pub use streamer_runner::{ConnectOption, StreamerCommand, StreamerMsg, sub};
 use crate::{
     audio::{AudioProcessParams, playout::PlayoutWriter},
     config::AudioFormat,
+    metrics::StreamMetrics,
 };
 
 pub const DEFAULT_PC_PORT: u16 = 54345;
@@ -41,6 +42,7 @@ pub struct AudioStream {
     pub buff: PlayoutWriter,
     pub audio_params: AudioProcessParams,
     pub is_window_visible: bool,
+    pub metrics: Option<Arc<StreamMetrics>>,
 }
 
 impl AudioStream {
@@ -53,7 +55,13 @@ impl AudioStream {
             buff,
             audio_params,
             is_window_visible,
+            metrics: None,
         }
+    }
+
+    pub fn with_metrics(mut self, metrics: Option<Arc<StreamMetrics>>) -> Self {
+        self.metrics = metrics;
+        self
     }
 }
 

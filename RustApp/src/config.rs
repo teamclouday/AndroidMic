@@ -39,6 +39,8 @@ pub struct Config {
     pub post_effect: AudioEffect,
     /// least audio kept in the playout buffer to absorb network jitter, in ms
     pub target_latency_ms: u32,
+    /// show real-time buffer and network diagnostics in the main window
+    pub show_stream_metrics: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Values, PartialEq, Eq)]
@@ -125,6 +127,7 @@ impl Default for Config {
             post_effect: AudioEffect::NoEffect,
             start_minimized: false,
             target_latency_ms: 30,
+            show_stream_metrics: false,
         }
     }
 }

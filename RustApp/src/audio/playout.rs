@@ -28,6 +28,8 @@ use std::{
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::metrics::StreamMetrics;
+
 use super::AudioBytes;
 
 /// interpolation filter length, flat within 0.001 dB up to 20 kHz at 48 kHz
@@ -274,6 +276,7 @@ pub struct Playout {
     frame: Vec<f32>,
     out_frame: Vec<f32>,
     stats: Stats,
+    metrics: Option<Arc<StreamMetrics>>,
 }
 
 #[derive(Default)]
@@ -291,6 +294,16 @@ impl Playout {
         channels: usize,
         sample_rate: u32,
         target_latency: Duration,
+    ) -> Self {
+        Self::with_metrics(reader, channels, sample_rate, target_latency, None)
+    }
+
+    pub fn with_metrics(
+        reader: PlayoutReader,
+        channels: usize,
+        sample_rate: u32,
+        target_latency: Duration,
+        metrics: Option<Arc<StreamMetrics>>,
     ) -> Self {
         let PlayoutReader { consumer, clock } = reader;
         let sr = sample_rate as f64;
@@ -340,6 +353,7 @@ impl Playout {
             frame: vec![0.0; channels],
             out_frame: vec![0.0; channels],
             stats: Stats::default(),
+            metrics,
         }
     }
 
@@ -360,6 +374,9 @@ impl Playout {
         if !self.playing {
             if available < self.target {
                 data.fill(F::from_f32(0.0));
+                // Exclude initial buffering before the first playback.
+                let silence_frames = if self.since_start > 0 { frames } else { 0 };
+                self.record_playout_metrics(silence_frames);
                 return;
             }
             // start exactly at the target latency, the drift estimate is kept
@@ -392,9 +409,12 @@ impl Playout {
         let probing = self.since_start < self.probe;
         self.since_start += frames;
 
+        let late_frames_before = self.stats.late_frames;
+        let mut rebuffering_frames = 0;
         for out in data.chunks_exact_mut(channels) {
             if !self.playing {
                 out.fill(F::from_f32(0.0));
+                rebuffering_frames += 1;
                 continue;
             }
 
@@ -428,9 +448,24 @@ impl Playout {
             }
         }
 
+        let late_frames = self.stats.late_frames - late_frames_before;
+        self.record_playout_metrics(late_frames + rebuffering_frames);
+
         self.stats.elapsed_frames += frames;
         if self.stats.elapsed_frames as f64 >= LOG_INTERVAL_S * self.sample_rate {
             self.log_stats();
+        }
+    }
+
+    fn record_playout_metrics(&self, silence_frames: usize) {
+        if let Some(metrics) = &self.metrics {
+            metrics.record_playout(
+                self.available(),
+                self.target,
+                self.target + self.extra,
+                silence_frames,
+                self.sample_rate,
+            );
         }
     }
 
@@ -908,6 +943,36 @@ mod tests {
         assert!(spread(before) < 0.2);
         assert!(spread(after) < 0.2);
         assert!((mean(before) - mean(after)).abs() < 0.1);
+    }
+
+    #[test]
+    fn measures_silence_during_buffer_shortages_after_playback_starts() {
+        let (mut writer, reader) = channel(960);
+        let metrics = Arc::new(StreamMetrics::new(false));
+        let mut playout = Playout::with_metrics(
+            reader,
+            1,
+            SR,
+            Duration::from_millis(1),
+            Some(metrics.clone()),
+        );
+
+        let mut callback = [0.0f32; 480];
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 0.0);
+
+        for _ in 0..48 {
+            writer.producer.push(0.5).unwrap();
+        }
+        writer.commit(48);
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 9.0);
+
+        playout.fill(&mut vec![0.0f32; SR as usize]);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 1_000.0);
+
+        playout.fill(&mut callback);
+        assert_eq!(metrics.take_snapshot().buffer_silence_ms, 10.0);
     }
 
     #[test]

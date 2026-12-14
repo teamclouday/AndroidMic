@@ -294,6 +294,9 @@ impl StreamerTrait for UsbStreamer {
             Err(_) => {
                 self.is_listening = true;
                 self.tracked_sequence = 0;
+                if let Some(metrics) = &self.stream_config.metrics {
+                    metrics.reset_network();
+                }
                 Ok(Some(StreamerMsg::Listening {
                     ip: None,
                     port: None,

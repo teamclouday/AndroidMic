@@ -49,6 +49,9 @@ impl AudioStream {
         packet: AudioPacketMessage,
         cache: &mut ProcessCache,
     ) -> anyhow::Result<Option<Vec<f32>>> {
+        if let Some(metrics) = &self.metrics {
+            metrics.record_packet();
+        }
         self.process_audio_packet_internal(packet, cache)
             .map_err(|e| {
                 warn!("failed to convert audio stream: {e}");

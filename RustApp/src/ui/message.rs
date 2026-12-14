@@ -27,6 +27,7 @@ pub enum AppMsg {
     Menu(MenuMsg),
     LinkClicked(String),
     SystemTray(SystemTrayMsg),
+    TickMetrics,
     Exit,
 }
 
@@ -58,6 +59,7 @@ pub enum ConfigMsg {
     PostAudioEffect(AudioEffect),
     TargetLatency(u32),
     TargetLatencyApply,
+    ShowStreamMetrics(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]

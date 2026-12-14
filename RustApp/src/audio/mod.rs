@@ -1,11 +1,12 @@
 #![allow(clippy::needless_range_loop)]
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use byteorder::{ByteOrder, NativeEndian, WriteBytesExt};
 use cpal::traits::StreamTrait;
 
 use crate::{
     config::{AudioEffect, AudioFormat, ChannelCount, Config, DenoiseKind, SampleRate},
+    metrics::StreamMetrics,
     ui::app::{AppState, Stream},
 };
 
@@ -70,6 +71,7 @@ impl AppState {
         &mut self,
         consumer: playout::PlayoutReader,
         auto_play: bool,
+        metrics: Option<Arc<StreamMetrics>>,
     ) -> anyhow::Result<AudioPacketFormat> {
         self.audio_stream = None;
 
@@ -90,6 +92,7 @@ impl AppState {
             wanted_audio_config,
             consumer,
             Duration::from_millis(config.target_latency_ms as u64),
+            metrics,
         )?;
 
         if auto_play {
