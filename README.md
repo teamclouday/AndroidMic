@@ -160,9 +160,15 @@ After setup, the virtual microphone will appear in your system's audio input dev
 - **Windows**: Make sure AndroidMic is allowed through the firewall (see [Step 2](#step-2-pc-application-setup))
 - Confirm the phone and PC are on the same network
 
-### Audio is choppy, stuttering or glitchy
-- Increase the **jitter buffer** latency in the PC app settings. A larger buffer absorbs network delays at the cost of slightly higher latency. Raise it step by step until the audio is smooth
-- The PC app logs a warning (`playout: ... underruns ...`) when the buffer runs dry, which is a sign you should increase it
+### Audio is delayed, choppy or stuttering
+- **Network**: Run `ping <phone-ip>` to check network latency.
+  - **Wi-Fi power saving**: Stutters roughly every 100 ms may indicate Wi-Fi power saving. Try a brief background download or switch the phone's audio format to `i32` to see if the stuttering improves.
+- **App buffer & processing**:
+  - Increase the **jitter buffer** latency in the PC app settings. A larger buffer absorbs network delays at the cost of slightly higher latency. Raise it step by step until the audio is smooth (or lower it to reduce delay).
+  - The PC app logs a warning (`playout: ... underruns ...`) when the buffer runs dry, which is a sign you should increase it.
+  - App processing latency (e.g. denoising) cannot be measured right now.
+- **Virtual microphone**: Temporarily switch output to **speakers or headphones** to check if the virtual mic is adding delay.
+  - **VB-CABLE**: Convert the control panel's current `Latency` setting to milliseconds using `Latency (smp) ÷ Internal SR (Hz) × 1000` (e.g. `8192 ÷ 48000 × 1000 ≈ 170.7 ms`). If `Push loss` or `Pull loss` keeps increasing, try raising `Latency` in small steps up to `Max Latency`.
 
 ### Audio quality issues
 - Match audio settings between PC and Android app exactly
