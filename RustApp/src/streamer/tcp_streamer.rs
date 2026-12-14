@@ -220,6 +220,9 @@ impl TcpStreamer {
                 Ok(listener) => {
                     self.rebind_delay = REBIND_INITIAL_DELAY;
                     self.process_cache.clear();
+                    if let Some(metrics) = &self.stream_config.metrics {
+                        metrics.reset_network();
+                    }
                     self.state = TcpStreamerState::Listening { listener };
 
                     return Ok(Some(StreamerMsg::Listening {

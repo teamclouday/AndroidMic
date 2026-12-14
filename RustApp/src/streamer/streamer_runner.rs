@@ -9,11 +9,13 @@ use futures::{
 use iroh::SecretKey;
 use std::fmt::Debug;
 use std::net::IpAddr;
+use std::sync::Arc;
 use tokio::sync::mpsc::{self, Sender};
 
 use crate::audio::{AudioProcessParams, playout::PlayoutWriter};
 use crate::config::ConnectionMode;
 use crate::streamer::{StreamerTrait, WriteError, quic_streamer};
+use crate::metrics::StreamMetrics;
 
 use super::{AudioStream, ConnectError, DummyStreamer, Streamer, tcp_streamer, udp_streamer};
 
@@ -47,11 +49,13 @@ pub enum StreamerCommand {
         buff: PlayoutWriter,
         audio_params: AudioProcessParams,
         is_window_visible: bool,
+        metrics: Option<Arc<StreamMetrics>>,
     },
     ReconfigureStream {
         buff: PlayoutWriter,
         audio_params: AudioProcessParams,
         is_window_visible: bool,
+        metrics: Option<Arc<StreamMetrics>>,
     },
     Stop,
 }
@@ -64,6 +68,7 @@ impl Debug for StreamerCommand {
                 buff: _,
                 audio_params,
                 is_window_visible,
+                metrics: _,
             } => f
                 .debug_struct("Connect")
                 .field("connect_options", connect_options)
@@ -74,6 +79,7 @@ impl Debug for StreamerCommand {
                 buff: _,
                 audio_params,
                 is_window_visible,
+                metrics: _,
             } => f
                 .debug_struct("ReconfigureStream")
                 .field("audio_params", audio_params)
@@ -153,9 +159,11 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                 buff,
                                 audio_params,
                                 is_window_visible,
+                                metrics,
                             } => {
                                 let stream_config =
-                                    AudioStream::new(buff, audio_params, is_window_visible);
+                                    AudioStream::new(buff, audio_params, is_window_visible)
+                                        .with_metrics(metrics);
                                 let new_streamer: Result<Streamer, ConnectError> =
                                     match connect_options {
                                         ConnectOption::Tcp { ip, port } => {
@@ -210,9 +218,11 @@ pub fn sub() -> impl Stream<Item = StreamerMsg> {
                                 buff,
                                 audio_params,
                                 is_window_visible,
+                                metrics,
                             } => {
                                 let stream_config =
-                                    AudioStream::new(buff, audio_params, is_window_visible);
+                                    AudioStream::new(buff, audio_params, is_window_visible)
+                                        .with_metrics(metrics);
 
                                 streamer.reconfigure_stream(stream_config);
                             }
