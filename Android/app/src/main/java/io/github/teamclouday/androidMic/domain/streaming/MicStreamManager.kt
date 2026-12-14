@@ -13,7 +13,8 @@ class MicStreamManager(
     scope: CoroutineScope,
     val mode: Mode,
     ip: String?,
-    port: Int?
+    port: Int?,
+    endpointId: String?
 ) {
 
     private var streamer: Streamer = when (mode) {
@@ -31,6 +32,17 @@ class MicStreamManager(
 
         Mode.UDP -> {
             UdpStreamer(scope, ip!!, port!!)
+        }
+
+        Mode.QUIC -> {
+            QuicStreamer(
+                scope = scope,
+                endpointId = endpointId!!,
+                relayUrl = null,
+                directAddresses = listOf(
+                    "${ip!!}:${port!!}",
+                )
+            )
         }
     }
 

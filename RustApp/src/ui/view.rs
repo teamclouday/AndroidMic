@@ -71,13 +71,23 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .align_x(Horizontal::Center)
                 .push_maybe(
                     (connection_mode == ConnectionMode::Tcp
-                        || connection_mode == ConnectionMode::Udp)
+                        || connection_mode == ConnectionMode::Udp
+                        || connection_mode == ConnectionMode::Quic)
                         .then(|| network_adapter(app)),
                 )
                 .push(audio(app))
                 .push(space::vertical())
-                .push(connection_type(app)),
+                .push(connection_type(app))
+                .push(export_info(app)),
         )
+        .into()
+}
+
+fn export_info(_app: &AppState) -> Element<'_, AppMsg> {
+    row()
+        .align_y(Vertical::Center)
+        .push(text("Show infos"))
+        .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow))
         .into()
 }
 
@@ -120,7 +130,7 @@ fn logs(app: &AppState) -> Element<'_, AppMsg> {
 fn wave(app: &AppState) -> Element<'_, AppMsg> {
     container(canvas(&app.audio_wave).width(Length::Fill))
         .width(Length::Fill)
-        .height(Length::FillPortion(1))
+        .height(Length::Fill)
         .into()
 }
 
@@ -335,7 +345,13 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     {
                         Option::<Element<AppMsg>>::None
                     }
-                }),
+                })
+                .push(radio(
+                    text(fl!("connection_quic")),
+                    &ConnectionMode::Quic,
+                    Some(connection_mode),
+                    |mode| AppMsg::ChangeConnectionMode(*mode),
+                )),
         )
         .push(connect_button(app))
         .into()
@@ -666,7 +682,7 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
 static ABOUT: LazyLock<About> = LazyLock::new(|| {
     About::default()
         .name(APP)
-        .icon(widget_icon_handle!("icon"))
+        .icon(widget_icon_handle!("icon").symbolic(false))
         .license("GPL-3.0-only")
         .links([
             (
@@ -695,4 +711,16 @@ pub fn about_window() -> Element<'static, AppMsg> {
     }))
     .padding(20)
     .into()
+}
+
+pub fn export_info_window(app: &AppState) -> Element<'_, AppMsg> {
+    column()
+        .align_x(Horizontal::Center)
+        .padding(20)
+        .push_maybe(app.endpoint_id.as_ref().map(|endpoint_id| {
+            row()
+                .push(text("Endpoint ID: "))
+                .push(text(endpoint_id).selectable())
+        }))
+        .into()
 }

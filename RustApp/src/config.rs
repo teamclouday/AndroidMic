@@ -1,6 +1,8 @@
 use std::{fmt::Display, net::IpAddr};
 
+use anyhow::bail;
 use clap::Parser;
+use iroh::SecretKey;
 use light_enum::Values;
 use local_ip_address::local_ip;
 use serde::{Deserialize, Serialize};
@@ -13,6 +15,7 @@ pub struct Config {
     pub connection_mode: ConnectionMode,
     pub ip: Option<IpAddr>,
     pub port: u16,
+    pub secret_key: Option<String>,
     pub audio_format: AudioFormat,
     pub channel_count: ChannelCount,
     pub sample_rate: SampleRate,
@@ -106,6 +109,7 @@ impl Default for Config {
             connection_mode: Default::default(),
             ip: None,
             port: DEFAULT_PC_PORT,
+            secret_key: None,
             audio_format: Default::default(),
             channel_count: Default::default(),
             sample_rate: Default::default(),
@@ -145,6 +149,18 @@ impl Config {
 
     pub fn ip_or_default(&self) -> Option<IpAddr> {
         self.ip.or(local_ip().ok())
+    }
+
+    pub fn decode_secret_key(&self) -> anyhow::Result<SecretKey> {
+        let Some(secret_key) = &self.secret_key else {
+            bail!("no secret_key");
+        };
+
+        let bytes = data_encoding::HEXLOWER.decode(secret_key.as_bytes())?;
+
+        let secret_key = SecretKey::try_from(bytes.as_slice())?;
+
+        Ok(secret_key)
     }
 }
 
@@ -249,6 +265,7 @@ pub enum ConnectionMode {
     Adb,
     #[cfg(feature = "usb")]
     Usb,
+    Quic,
 }
 
 #[derive(

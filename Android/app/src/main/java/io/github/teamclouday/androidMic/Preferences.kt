@@ -27,6 +27,7 @@ class AppPreferences(
 
     val ip = stringPreference("ip", "192.168.")
     val port = stringPreference("port", "")
+    val endpointId = stringPreference("endpointId", "")
 
 
     val theme = enumPreference("theme", Themes.System)
@@ -66,11 +67,7 @@ enum class AudioSource {
             }
             // voice recognition is required by the CDD to have AGC and noise reduction
             // disabled, so it is the closest thing to raw audio on older devices
-            Unprocessed, UnprocessedForced -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                MediaRecorder.AudioSource.UNPROCESSED
-            } else {
-                MediaRecorder.AudioSource.VOICE_RECOGNITION
-            }
+            Unprocessed, UnprocessedForced -> MediaRecorder.AudioSource.UNPROCESSED
         }
     }
 
@@ -84,7 +81,7 @@ enum class AudioSource {
 }
 
 enum class Mode {
-    WIFI, UDP, USB, ADB
+    WIFI, UDP, USB, ADB, QUIC
 }
 
 enum class Themes {
@@ -96,6 +93,7 @@ enum class Themes {
 enum class Dialogs {
     IpPort,
     Port,
+    EndpointId,
 }
 
 // well, this can go crazy: https://github.com/audiojs/sample-rate

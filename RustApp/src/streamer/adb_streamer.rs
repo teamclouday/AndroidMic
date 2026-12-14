@@ -107,11 +107,13 @@ impl StreamerTrait for AdbStreamer {
             TcpStreamerState::Listening { .. } => StreamerMsg::Listening {
                 ip: None,
                 port: None,
+                endpoint_id: None,
             },
             TcpStreamerState::Streaming { .. } => StreamerMsg::Connected {
                 ip: None,
                 port: None,
                 mode: ConnectionMode::Adb,
+                endpoint_id: None,
             },
         }
     }

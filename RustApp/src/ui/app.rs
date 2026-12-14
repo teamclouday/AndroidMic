@@ -9,6 +9,7 @@ use cpal::{
     Device, Host,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use iroh::SecretKey;
 use local_ip_address::list_afinet_netifas;
 use notify_rust::Notification;
 use tokio::sync::mpsc::Sender;
@@ -43,7 +44,7 @@ use crate::{
     streamer::{self, ConnectOption, DEFAULT_PC_PORT, StreamerCommand, StreamerMsg},
     ui::{
         tray::SystemTray,
-        view::{SCROLLABLE_ID, about_window},
+        view::{SCROLLABLE_ID, about_window, export_info_window},
     },
     utils::APP_ID,
     window_icon,
@@ -192,11 +193,13 @@ pub struct AppState {
     pub main_window: Option<CustomWindow>,
     pub settings_window: Option<CustomWindow>,
     pub about_window: Option<CustomWindow>,
+    pub export_info_window: Option<CustomWindow>,
     pub logs: Vec<markdown::Item>,
     log_path: String,
     pub system_tray: Option<SystemTray>,
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
+    pub endpoint_id: Option<String>,
 }
 
 pub struct CustomWindow {
@@ -299,6 +302,39 @@ impl AppState {
             ConnectionMode::Adb => ConnectOption::Adb { port: config.port },
             #[cfg(feature = "usb")]
             ConnectionMode::Usb => ConnectOption::Usb,
+            ConnectionMode::Quic => {
+                let Some(ip) = config.ip_or_default() else {
+                    let e = "no address ip found";
+
+                    error!("failed to start audio stream: {e}");
+                    return self.add_log(e);
+                };
+
+                let secret_key = match &config.secret_key {
+                    Some(_secret_key) => match config.decode_secret_key() {
+                        Ok(secret_key) => secret_key,
+                        Err(e) => {
+                            error!("failed to decode secret key: {e}");
+                            return self.add_log(&format!("failed to decode secret key: {e}"));
+                        }
+                    },
+                    None => {
+                        let secret_key = SecretKey::generate();
+                        let key_string = data_encoding::HEXLOWER.encode(&secret_key.to_bytes());
+
+                        self.config.update(|c| {
+                            c.secret_key.replace(key_string);
+                        });
+                        secret_key
+                    }
+                };
+
+                ConnectOption::Quic {
+                    ip,
+                    port: config.port,
+                    secret_key: Box::new(secret_key),
+                }
+            }
         };
 
         self.connection_state = ConnectionState::WaitingOnStatus;
@@ -360,7 +396,7 @@ impl AppState {
     fn open_main_window(&mut self) -> Task<AppMsg> {
         let mut commands = Vec::new();
         let settings = window::Settings {
-            size: Size::new(800.0, 600.0),
+            size: Size::new(800.0, 650.0),
             position: window::Position::Centered,
             icon: window_icon!("icon"),
             ..Default::default()
@@ -498,11 +534,13 @@ impl Application for AppState {
             main_window: None,
             settings_window: None,
             about_window: None,
+            export_info_window: None,
             logs: Vec::new(),
             log_path: flags.log_path.clone(),
             system_tray,
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
+            endpoint_id: None,
         };
 
         commands
@@ -617,7 +655,11 @@ impl Application for AppState {
                     self.sync_tray();
                     return self.add_log(&e);
                 }
-                StreamerMsg::Listening { ip, port } => {
+                StreamerMsg::Listening {
+                    ip,
+                    port,
+                    endpoint_id,
+                } => {
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.pause() {
                         error!("{e}");
                     }
@@ -628,12 +670,22 @@ impl Application for AppState {
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("listening on {ip}:{port}");
-                        return self.add_log(format!("Listening on `{ip}:{port}`").as_str());
+                        let _ = self.add_log(format!("Listening on `{ip}:{port}`").as_str());
+                    }
+                    if let Some(endpoint_id) = endpoint_id {
+                        self.endpoint_id.replace(endpoint_id.clone());
+                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
                     }
                 }
-                StreamerMsg::Connected { ip, port, mode: _ } => {
+                StreamerMsg::Connected {
+                    ip,
+                    port,
+                    mode: _,
+                    endpoint_id: _,
+                } => {
                     self.connection_state = ConnectionState::Connected;
                     self.start_metrics_window();
+                  
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
                     }
@@ -648,7 +700,7 @@ impl Application for AppState {
                         // show notification when app is minimized
                         let _ = Notification::new()
                             .summary("AndroidMic")
-                            .body(format!("Connected on {address}").as_str())
+                            .body(format!("Connected to {address}").as_str())
                             .auto_icon()
                             .show()
                             .map_err(|e| {
@@ -658,8 +710,8 @@ impl Application for AppState {
 
                     self.sync_tray();
                     if let (Some(ip), Some(port)) = (ip, port) {
-                        info!("connected on {ip}:{port}");
-                        return self.add_log(format!("Connected on `{ip}:{port}`").as_str());
+                        info!("connected to {ip}:{port}");
+                        return self.add_log(format!("Connected to `{ip}:{port}`").as_str());
                     }
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
@@ -998,6 +1050,30 @@ impl Application for AppState {
             AppMsg::Exit => {
                 return cosmic::iced::runtime::task::effect(cosmic::iced::runtime::Action::Exit);
             }
+            AppMsg::ToggleExportInfoWindow => match &self.export_info_window {
+                Some(export_window) => {
+                    let id = export_window.window_id;
+                    self.export_info_window = None;
+                    return cosmic::iced::runtime::task::effect(
+                        cosmic::iced::runtime::Action::Window(window::Action::Close(id)),
+                    );
+                }
+                None => {
+                    let settings = window::Settings {
+                        size: Size::new(650.0, 600.0),
+                        position: window::Position::Centered,
+                        icon: window_icon!("icon"),
+                        ..Default::default()
+                    };
+
+                    let (new_id, command) = cosmic::iced::window::open(settings);
+                    self.export_info_window = Some(CustomWindow { window_id: new_id });
+                    let set_window_title = self.set_window_title(fl!("export_info"), new_id);
+                    return command
+                        .map(|_| cosmic::action::Action::None)
+                        .chain(set_window_title);
+                }
+            },
         }
 
         Task::none()
@@ -1023,6 +1099,12 @@ impl Application for AppState {
             && window.window_id == id
         {
             return about_window();
+        }
+
+        if let Some(window) = &self.export_info_window
+            && window.window_id == id
+        {
+            return export_info_window(self);
         }
 
         cosmic::widget::text(format!("no view for window {id:?}")).into()

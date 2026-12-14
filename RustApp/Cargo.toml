@@ -7,7 +7,7 @@ authors = [
     "teamclouday <teamclouday@gmail.com>",
 ]
 license = "GPL-3.0-only"
-rust-version = "1.88.0"
+rust-version = "1.100.1"
 
 
 [package.metadata.packager]
@@ -83,7 +83,7 @@ directories = "6"
 prost = "0.14"
 tokio-util = { version = "0.7", features = ["codec", "net"] }
 chrono = "0.4"
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "6c38f9e5b6f539dddf3ebe48cec9abad680fafb2", default-features = false, features = [
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "b713738bb8d950d951d95b7b4b56da9839bffd73", default-features = false, features = [
     "winit",
     "wgpu",
     "tokio",
@@ -120,7 +120,9 @@ tracing-appender = "0.2"
 file-rotate = "0.9"
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 tokio-stream = "0.1"
-
+iroh = "1"
+bytes = "1"
+data-encoding = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 mslnk = "0.1"

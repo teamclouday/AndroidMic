@@ -8,6 +8,7 @@ connection_tcp = WIFI / LAN (TCP)
 connection_udp = WIFI / LAN (UDP)
 connection_usb = USB Serial
 connection_adb = USB Adb
+connection_quic = QUIC (encrypted)
 none = None
 
 tray_show_window = Show Window
@@ -61,6 +62,8 @@ about = About
 about_open = open
 repository = Repository
 issues_tracker = Report an Issue
+
+export_info = Export info
 
 main_window_title = AndroidMic
 settings_window_title = Settings

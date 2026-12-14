@@ -1,5 +1,6 @@
 [versions]
 agp = "9.2.1"
+iroh-android = "1.2.0"
 kotlin = "2.4.0"
 protobuf = "0.10.0"
 protobuf-kotlin = "4.35.1"
@@ -28,6 +29,7 @@ compose-material-icons-extended = { group = "androidx.compose.material", name = 
 # Streaming
 protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version.ref = "protobuf" }
 protobuf-java-lite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobuf-kotlin" }
+iroh-android = { module = "computer.iroh:iroh-android", version.ref = "iroh-android" }
 
 # Test
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version = "1.11.0" }
