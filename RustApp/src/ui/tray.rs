@@ -2,7 +2,7 @@ use tokio::sync::mpsc;
 
 use std::sync::Arc;
 use tray_icon::{
-    TrayIcon, TrayIconBuilder, TrayIconEvent,
+    MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
@@ -77,6 +77,7 @@ impl SystemTray {
 
         let tray_icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
+            .with_menu_on_left_click(cfg!(not(target_os = "windows")))
             .with_tooltip("AndroidMic")
             .with_icon(tray_icon!("icon")?)
             .build()?;
@@ -97,7 +98,16 @@ impl SystemTray {
 
         let tray_sender = sender.clone();
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-            if let TrayIconEvent::DoubleClick { .. } = event {
+            let show = match event {
+                TrayIconEvent::DoubleClick { .. } => true,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } => cfg!(target_os = "windows"),
+                _ => false,
+            };
+            if show {
                 let _ = tray_sender.send(SystemTrayMsg::Show);
             }
         }));
