@@ -82,14 +82,6 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
         .into()
 }
 
-fn export_info(_app: &AppState) -> Element<'_, AppMsg> {
-    row()
-        .align_y(Vertical::Center)
-        .push(text("Connection info"))
-        .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow))
-        .into()
-}
-
 fn logs(app: &AppState) -> Element<'_, AppMsg> {
     context_menu(
         container(
@@ -352,8 +344,13 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     |mode| AppMsg::ChangeConnectionMode(*mode),
                 )),
         )
-        .push(export_info(app))
-        .push(connect_button(app))
+        .push(
+            row()
+                .spacing(8)
+                .align_y(Vertical::Center)
+                .push(connect_button(app))
+                .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow)),
+        )
         .into()
 }
 

@@ -743,10 +743,20 @@ impl Application for AppState {
                     }
 
                     self.sync_tray();
+                    // automatically close the QR code once connection is established
+                    let close_task = if self.export_info_window.is_some() {
+                        self.update(AppMsg::ToggleExportInfoWindow)
+                    } else {
+                        Task::none()
+                    };
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("connected to {ip}:{port}");
-                        return self.add_log(format!("Connected to `{ip}:{port}`").as_str());
+                        return Task::batch([
+                            close_task,
+                            self.add_log(format!("Connected to `{ip}:{port}`").as_str()),
+                        ]);
                     }
+                    return close_task;
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
                     self.audio_wave.write_chunk(&data);
@@ -775,7 +785,13 @@ impl Application for AppState {
                 return self.add_log(format!("Selected network adapter: {adapter}").as_str());
             }
             AppMsg::Connect => {
-                return self.connect();
+                // automatically launch the QR code window when connecting
+                let connect_task = self.connect();
+                if self.export_info_window.is_none() {
+                    let open_task = self.update(AppMsg::ToggleExportInfoWindow);
+                    return Task::batch([connect_task, open_task]);
+                }
+                return connect_task;
             }
             AppMsg::Stop => {
                 return self.disconnect();
