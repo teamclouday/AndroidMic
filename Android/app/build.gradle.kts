@@ -20,6 +20,8 @@ android {
         versionName = "2.2.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        manifestPlaceholders["urlScheme"] = "androidmic"
+
         vectorDrawables.useSupportLibrary = true
         androidResources {
             generateLocaleConfig = true
@@ -64,6 +66,7 @@ android {
 
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["urlScheme"] = "androidmic-dev"
         }
     }
 

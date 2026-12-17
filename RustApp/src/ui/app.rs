@@ -225,7 +225,12 @@ impl AppState {
             info["endpoint_id"] = serde_json::json!(self.endpoint_id);
         }
 
-        let mut url = String::from("androidmic://connect?data=");
+        let scheme = if cfg!(debug_assertions) {
+            "androidmic-dev"
+        } else {
+            "androidmic"
+        };
+        let mut url = format!("{scheme}://connect?data=");
         // urlencode the string
         for byte in info.to_string().bytes() {
             if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
