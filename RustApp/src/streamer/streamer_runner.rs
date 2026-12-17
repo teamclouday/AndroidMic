@@ -14,8 +14,8 @@ use tokio::sync::mpsc::{self, Sender};
 
 use crate::audio::{AudioProcessParams, playout::PlayoutWriter};
 use crate::config::ConnectionMode;
-use crate::streamer::{StreamerTrait, WriteError, quic_streamer};
 use crate::metrics::StreamMetrics;
+use crate::streamer::{StreamerTrait, WriteError, quic_streamer};
 
 use super::{AudioStream, ConnectError, DummyStreamer, Streamer, tcp_streamer, udp_streamer};
 

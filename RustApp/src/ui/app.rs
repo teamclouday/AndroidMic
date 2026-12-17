@@ -685,7 +685,7 @@ impl Application for AppState {
                 } => {
                     self.connection_state = ConnectionState::Connected;
                     self.start_metrics_window();
-                  
+
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
                     }
