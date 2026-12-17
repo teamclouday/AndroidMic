@@ -200,6 +200,7 @@ pub struct AppState {
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
     pub endpoint_id: Option<String>,
+    pub qr_data: Option<cosmic::widget::qr_code::Data>,
 }
 
 pub struct CustomWindow {
@@ -209,6 +210,36 @@ pub struct CustomWindow {
 impl AppState {
     fn send_command(&self, cmd: StreamerCommand) {
         self.streamer.as_ref().unwrap().blocking_send(cmd).unwrap();
+    }
+
+    // Builds the deep link the phone app opens, carrying the connection info as JSON.
+    fn connection_url(&self) -> String {
+        let config = self.config.data();
+        let mode = config.connection_mode;
+        let mut info = serde_json::json!({
+            "mode": mode.to_string().to_lowercase(),
+            "ip": config.ip.map(|ip| ip.to_string()),
+            "port": config.port,
+        });
+        if mode == ConnectionMode::Quic {
+            info["endpoint_id"] = serde_json::json!(self.endpoint_id);
+        }
+
+        let scheme = if cfg!(debug_assertions) {
+            "androidmic-dev"
+        } else {
+            "androidmic"
+        };
+        let mut url = format!("{scheme}://connect?data=");
+        // urlencode the string
+        for byte in info.to_string().bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                url.push(byte as char);
+            } else {
+                url.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        url
     }
 
     fn update_audio_stream(&mut self) -> Task<AppMsg> {
@@ -541,6 +572,7 @@ impl Application for AppState {
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
             endpoint_id: None,
+            qr_data: None,
         };
 
         commands
@@ -674,7 +706,9 @@ impl Application for AppState {
                     }
                     if let Some(endpoint_id) = endpoint_id {
                         self.endpoint_id.replace(endpoint_id.clone());
-                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
+                        self.qr_data =
+                            cosmic::widget::qr_code::Data::new(self.connection_url()).ok();
+                        return self.add_log("Your endpoint ID is in the info panel.");
                     }
                 }
                 StreamerMsg::Connected {
@@ -685,7 +719,7 @@ impl Application for AppState {
                 } => {
                     self.connection_state = ConnectionState::Connected;
                     self.start_metrics_window();
-                  
+
                     if let Err(e) = self.audio_stream.as_ref().unwrap().stream.play() {
                         error!("{e}");
                     }
@@ -709,10 +743,20 @@ impl Application for AppState {
                     }
 
                     self.sync_tray();
+                    // automatically close the QR code once connection is established
+                    let close_task = if self.export_info_window.is_some() {
+                        self.update(AppMsg::ToggleExportInfoWindow)
+                    } else {
+                        Task::none()
+                    };
                     if let (Some(ip), Some(port)) = (ip, port) {
                         info!("connected to {ip}:{port}");
-                        return self.add_log(format!("Connected to `{ip}:{port}`").as_str());
+                        return Task::batch([
+                            close_task,
+                            self.add_log(format!("Connected to `{ip}:{port}`").as_str()),
+                        ]);
                     }
+                    return close_task;
                 }
                 StreamerMsg::UpdateAudioWave { data } => {
                     self.audio_wave.write_chunk(&data);
@@ -741,7 +785,13 @@ impl Application for AppState {
                 return self.add_log(format!("Selected network adapter: {adapter}").as_str());
             }
             AppMsg::Connect => {
-                return self.connect();
+                // automatically launch the QR code window when connecting
+                let connect_task = self.connect();
+                if self.export_info_window.is_none() {
+                    let open_task = self.update(AppMsg::ToggleExportInfoWindow);
+                    return Task::batch([connect_task, open_task]);
+                }
+                return connect_task;
             }
             AppMsg::Stop => {
                 return self.disconnect();
@@ -1059,8 +1109,9 @@ impl Application for AppState {
                     );
                 }
                 None => {
+                    self.qr_data = cosmic::widget::qr_code::Data::new(self.connection_url()).ok();
                     let settings = window::Settings {
-                        size: Size::new(650.0, 600.0),
+                        size: Size::new(650.0, 500.0),
                         position: window::Position::Centered,
                         icon: window_icon!("icon"),
                         ..Default::default()

@@ -20,6 +20,8 @@ android {
         versionName = "2.2.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        manifestPlaceholders["urlScheme"] = "androidmic"
+
         vectorDrawables.useSupportLibrary = true
         androidResources {
             generateLocaleConfig = true
@@ -64,6 +66,7 @@ android {
 
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["urlScheme"] = "androidmic-dev"
         }
     }
 
@@ -144,6 +147,13 @@ dependencies {
     implementation(libs.protobuf.java.lite)
     implementation(libs.protobuf.gradle.plugin)
     implementation(libs.iroh.android)
+
+    // QR scanning
+    implementation(libs.zxing.cpp)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
 
     // unit test
     testImplementation(libs.test.junit.ktx)

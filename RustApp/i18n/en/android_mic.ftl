@@ -64,6 +64,7 @@ repository = Repository
 issues_tracker = Report an Issue
 
 export_info = Export info
+scan_to_connect = Scan the code to connect on the phone
 
 main_window_title = AndroidMic
 settings_window_title = Settings

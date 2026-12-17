@@ -77,17 +77,8 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 )
                 .push(audio(app))
                 .push(space::vertical())
-                .push(connection_type(app))
-                .push(export_info(app)),
+                .push(connection_type(app)),
         )
-        .into()
-}
-
-fn export_info(_app: &AppState) -> Element<'_, AppMsg> {
-    row()
-        .align_y(Vertical::Center)
-        .push(text("Show infos"))
-        .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow))
         .into()
 }
 
@@ -353,7 +344,13 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     |mode| AppMsg::ChangeConnectionMode(*mode),
                 )),
         )
-        .push(connect_button(app))
+        .push(
+            row()
+                .spacing(8)
+                .align_y(Vertical::Center)
+                .push(connect_button(app))
+                .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow)),
+        )
         .into()
 }
 
@@ -714,13 +711,28 @@ pub fn about_window() -> Element<'static, AppMsg> {
 }
 
 pub fn export_info_window(app: &AppState) -> Element<'_, AppMsg> {
+    let mode = app.config.data().connection_mode.clone();
+
     column()
         .align_x(Horizontal::Center)
+        .width(Length::Fill)
+        .spacing(20)
         .padding(20)
-        .push_maybe(app.endpoint_id.as_ref().map(|endpoint_id| {
-            row()
-                .push(text("Endpoint ID: "))
-                .push(text(endpoint_id).selectable())
+        .push(text(fl!("scan_to_connect")))
+        .push_maybe(app.qr_data.as_ref().map(|data| {
+            container(widget::qr_code(data).total_size(350))
+                .width(Length::Fill)
+                .align_x(Horizontal::Center)
         }))
+        .push_maybe(
+            app.endpoint_id
+                .clone()
+                .filter(|_| mode == ConnectionMode::Quic)
+                .map(|endpoint_id| {
+                    row()
+                        .push(text("Endpoint ID: "))
+                        .push(text(endpoint_id).selectable())
+                }),
+        )
         .into()
 }

@@ -1,5 +1,10 @@
 package io.github.teamclouday.androidMic.ui.home
 
+import android.Manifest
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -292,40 +298,95 @@ private fun ConnectButton(
     )
 
 
+    val onConnectClick = {
+        val perms = getRecordAudioPermission()
+
+        when (vm.prefs.mode.getBlocking()) {
+            Mode.WIFI -> {
+                perms.addAll(getWifiPermission())
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+
+            Mode.USB -> {
+                perms.addAll(getUsbPermission())
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+
+            else -> {
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+        }
+    }
+
+    // a connection link was applied: stop any running stream, then start with the new settings
+    LaunchedEffect(
+        vm.connectRequested.value,
+        vm.isButtonConnectClickable.value,
+        vm.isStreamStarted.value
+    ) {
+        if (!vm.connectRequested.value || !vm.isButtonConnectClickable.value) return@LaunchedEffect
+
+        if (vm.isStreamStarted.value) {
+            vm.onConnectButton()
+        } else {
+            vm.connectRequested.value = false
+            onConnectClick()
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.isScanning.value = true
+        } else {
+            vm.uiHelper.makeToast(vm.uiHelper.getString(R.string.camera_permission_required))
+        }
+    }
+
+    if (vm.isScanning.value) {
+        QrScanner(
+            onResult = { uri ->
+                vm.isScanning.value = false
+                vm.handleConnectionUri(uri)
+            },
+            onDismiss = { vm.isScanning.value = false }
+        )
+    }
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
 
-        ManagerButton(
-            onClick = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // balances the scan button so the connect button stays centered
+            Spacer(modifier = Modifier.width(48.dp))
 
-                val perms = getRecordAudioPermission()
+            ManagerButton(
+                onClick = { onConnectClick() },
+                text =
+                    if (vm.isStreamStarted.value)
+                        stringResource(id = R.string.disconnect)
+                    else
+                        stringResource(id = R.string.connect),
+                enabled = vm.isButtonConnectClickable.value
+            )
 
-                when (vm.prefs.mode.getBlocking()) {
-                    Mode.WIFI -> {
-                        perms.addAll(getWifiPermission())
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-
-                    Mode.USB -> {
-                        perms.addAll(getUsbPermission())
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-
-                    else -> {
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-                }
-            },
-            text =
-                if (vm.isStreamStarted.value)
-                    stringResource(id = R.string.disconnect)
-                else
-                    stringResource(id = R.string.connect),
-            enabled = vm.isButtonConnectClickable.value
-        )
+            IconButton(
+                onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                enabled = vm.isButtonConnectClickable.value
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.QrCodeScanner,
+                    contentDescription = stringResource(id = R.string.scan_qr_code)
+                )
+            }
+        }
     }
 }
 

@@ -7,7 +7,7 @@ use std::{fs::File, path::Path};
 
 use android_mic::config::{Args, Config};
 use android_mic::ui::app::run_ui;
-use android_mic::utils::{self, APP, ORG, QUALIFIER, initialize_logfile};
+use android_mic::utils::{APP, ORG, QUALIFIER, initialize_logfile};
 use clap::Parser;
 use directories::ProjectDirs;
 use fslock::LockFile;
@@ -37,7 +37,8 @@ impl Write for DualWriter {
 
 fn main() {
     let _ = fix_path_env::fix();
-    utils::setup_wgpu();
+    // NOTE: this opengl fix seems no longer proper for windows
+    // utils::setup_wgpu();
 
     let project_dirs = ProjectDirs::from(QUALIFIER, ORG, APP).unwrap();
 
