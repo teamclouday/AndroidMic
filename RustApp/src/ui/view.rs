@@ -77,8 +77,7 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 )
                 .push(audio(app))
                 .push(space::vertical())
-                .push(connection_type(app))
-                .push(export_info(app)),
+                .push(connection_type(app)),
         )
         .into()
 }
@@ -353,6 +352,7 @@ fn connection_type(app: &AppState) -> Element<'_, AppMsg> {
                     |mode| AppMsg::ChangeConnectionMode(*mode),
                 )),
         )
+        .push(export_info(app))
         .push(connect_button(app))
         .into()
 }
