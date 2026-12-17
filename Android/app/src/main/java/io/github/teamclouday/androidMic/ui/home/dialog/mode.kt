@@ -14,6 +14,15 @@ fun DialogMode(
         expanded,
         enum = Mode.entries,
         onClick = { vm.setMode(it) },
-        text = { it.toString() }
+        text = { it.displayName() }
     )
+}
+
+// Matches the connection names shown in the PC app
+private fun Mode.displayName() = when (this) {
+    Mode.WIFI -> "WIFI / LAN (TCP)"
+    Mode.UDP -> "WIFI / LAN (UDP)"
+    Mode.USB -> "USB Serial"
+    Mode.ADB -> "USB Adb"
+    Mode.QUIC -> "QUIC (encrypted)"
 }
