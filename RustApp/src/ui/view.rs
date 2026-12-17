@@ -720,7 +720,7 @@ pub fn export_info_window(app: &AppState) -> Element<'_, AppMsg> {
         .padding(20)
         .push(text(fl!("scan_to_connect")))
         .push_maybe(app.qr_data.as_ref().map(|data| {
-            container(widget::qr_code(data).cell_size(8))
+            container(widget::qr_code(data).total_size(350))
                 .width(Length::Fill)
                 .align_x(Horizontal::Center)
         }))
