@@ -85,7 +85,7 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
 fn export_info(_app: &AppState) -> Element<'_, AppMsg> {
     row()
         .align_y(Vertical::Center)
-        .push(text("Show infos"))
+        .push(text("Connection info"))
         .push(widget_icon_button!("info24").on_press(AppMsg::ToggleExportInfoWindow))
         .into()
 }
@@ -714,13 +714,28 @@ pub fn about_window() -> Element<'static, AppMsg> {
 }
 
 pub fn export_info_window(app: &AppState) -> Element<'_, AppMsg> {
+    let mode = app.config.data().connection_mode.clone();
+
     column()
         .align_x(Horizontal::Center)
+        .width(Length::Fill)
+        .spacing(20)
         .padding(20)
-        .push_maybe(app.endpoint_id.as_ref().map(|endpoint_id| {
-            row()
-                .push(text("Endpoint ID: "))
-                .push(text(endpoint_id).selectable())
+        .push(text(fl!("scan_to_connect")))
+        .push_maybe(app.qr_data.as_ref().map(|data| {
+            container(widget::qr_code(data).cell_size(8))
+                .width(Length::Fill)
+                .align_x(Horizontal::Center)
         }))
+        .push_maybe(
+            app.endpoint_id
+                .clone()
+                .filter(|_| mode == ConnectionMode::Quic)
+                .map(|endpoint_id| {
+                    row()
+                        .push(text("Endpoint ID: "))
+                        .push(text(endpoint_id).selectable())
+                }),
+        )
         .into()
 }

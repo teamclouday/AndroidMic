@@ -200,6 +200,7 @@ pub struct AppState {
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
     pub endpoint_id: Option<String>,
+    pub qr_data: Option<cosmic::widget::qr_code::Data>,
 }
 
 pub struct CustomWindow {
@@ -209,6 +210,31 @@ pub struct CustomWindow {
 impl AppState {
     fn send_command(&self, cmd: StreamerCommand) {
         self.streamer.as_ref().unwrap().blocking_send(cmd).unwrap();
+    }
+
+    // Builds the deep link the phone app opens, carrying the connection info as JSON.
+    fn connection_url(&self) -> String {
+        let config = self.config.data();
+        let mode = config.connection_mode;
+        let mut info = serde_json::json!({
+            "mode": mode.to_string().to_lowercase(),
+            "ip": config.ip.map(|ip| ip.to_string()),
+            "port": config.port,
+        });
+        if mode == ConnectionMode::Quic {
+            info["endpoint_id"] = serde_json::json!(self.endpoint_id);
+        }
+
+        let mut url = String::from("androidmic://connect?data=");
+        // urlencode the string
+        for byte in info.to_string().bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                url.push(byte as char);
+            } else {
+                url.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        url
     }
 
     fn update_audio_stream(&mut self) -> Task<AppMsg> {
@@ -541,6 +567,7 @@ impl Application for AppState {
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
             endpoint_id: None,
+            qr_data: None,
         };
 
         commands
@@ -674,7 +701,9 @@ impl Application for AppState {
                     }
                     if let Some(endpoint_id) = endpoint_id {
                         self.endpoint_id.replace(endpoint_id.clone());
-                        return self.add_log(format!("EndpointID is `{endpoint_id}`").as_str());
+                        self.qr_data =
+                            cosmic::widget::qr_code::Data::new(self.connection_url()).ok();
+                        return self.add_log("Your endpoint ID is in the info panel.");
                     }
                 }
                 StreamerMsg::Connected {
@@ -1059,8 +1088,9 @@ impl Application for AppState {
                     );
                 }
                 None => {
+                    self.qr_data = cosmic::widget::qr_code::Data::new(self.connection_url()).ok();
                     let settings = window::Settings {
-                        size: Size::new(650.0, 600.0),
+                        size: Size::new(650.0, 500.0),
                         position: window::Position::Centered,
                         icon: window_icon!("icon"),
                         ..Default::default()
