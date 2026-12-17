@@ -32,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -292,6 +293,42 @@ private fun ConnectButton(
     )
 
 
+    val onConnectClick = {
+        val perms = getRecordAudioPermission()
+
+        when (vm.prefs.mode.getBlocking()) {
+            Mode.WIFI -> {
+                perms.addAll(getWifiPermission())
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+
+            Mode.USB -> {
+                perms.addAll(getUsbPermission())
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+
+            else -> {
+                permissionResultLauncher.launch(perms.toTypedArray())
+            }
+        }
+    }
+
+    // a connection link was applied: stop any running stream, then start with the new settings
+    LaunchedEffect(
+        vm.connectRequested.value,
+        vm.isButtonConnectClickable.value,
+        vm.isStreamStarted.value
+    ) {
+        if (!vm.connectRequested.value || !vm.isButtonConnectClickable.value) return@LaunchedEffect
+
+        if (vm.isStreamStarted.value) {
+            vm.onConnectButton()
+        } else {
+            vm.connectRequested.value = false
+            onConnectClick()
+        }
+    }
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -299,26 +336,7 @@ private fun ConnectButton(
     ) {
 
         ManagerButton(
-            onClick = {
-
-                val perms = getRecordAudioPermission()
-
-                when (vm.prefs.mode.getBlocking()) {
-                    Mode.WIFI -> {
-                        perms.addAll(getWifiPermission())
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-
-                    Mode.USB -> {
-                        perms.addAll(getUsbPermission())
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-
-                    else -> {
-                        permissionResultLauncher.launch(perms.toTypedArray())
-                    }
-                }
-            },
+            onClick = { onConnectClick() },
             text =
                 if (vm.isStreamStarted.value)
                     stringResource(id = R.string.disconnect)

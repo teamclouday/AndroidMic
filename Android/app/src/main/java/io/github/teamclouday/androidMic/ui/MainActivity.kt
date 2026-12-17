@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Log.d(TAG, "onCreate")
 
+        // a recreated activity must not replay the link that launched it
+        if (savedInstanceState == null) handleConnectionIntent(intent)
+
         setContent {
 
             AndroidMicTheme(
@@ -40,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleConnectionIntent(intent)
         if (intent.extras?.getBoolean("ForegroundServiceBound") == true) {
             Log.d(TAG, "onNewIntent -> ForegroundServiceBound")
             // get variable from application
@@ -47,6 +51,14 @@ class MainActivity : ComponentActivity() {
             // get status
             vm.askForStatus()
         }
+    }
+
+    private fun handleConnectionIntent(intent: Intent) {
+        val uri = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.host != "connect") return
+        Log.d(TAG, "handle connection link")
+        intent.data = null
+        vm.handleConnectionUri(uri)
     }
 
     override fun onStart() {

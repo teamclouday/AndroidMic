@@ -1,5 +1,6 @@
 package io.github.teamclouday.androidMic.ui
 
+import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -28,6 +29,7 @@ import io.github.teamclouday.androidMic.ui.utils.UiHelper
 import io.github.teamclouday.androidMic.utils.Either
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 
 private const val TAG = "MainViewModel"
 
@@ -157,6 +159,43 @@ class MainViewModel : ViewModel() {
         service?.send(message)
 
         return null
+    }
+
+    // set when a connection link was applied; the UI starts the stream once it is ready
+    val connectRequested = mutableStateOf(false)
+
+    // handles androidmic[-dev]://connect?data=<urlencoded json>
+    fun handleConnectionUri(uri: Uri) {
+        val json = try {
+            JSONObject(uri.getQueryParameter("data") ?: throw IllegalArgumentException("no data"))
+        } catch (e: Exception) {
+            Log.w(TAG, "invalid connection link: $uri", e)
+            uiHelper.makeToast(uiHelper.getString(R.string.invalid_connection_link))
+            return
+        }
+
+        val mode = when (json.optString("mode").lowercase()) {
+            "tcp" -> Mode.WIFI
+            "udp" -> Mode.UDP
+            "adb" -> Mode.ADB
+            "usb" -> Mode.USB
+            "quic" -> Mode.QUIC
+            else -> {
+                uiHelper.makeToast(uiHelper.getString(R.string.invalid_connection_link))
+                return
+            }
+        }
+        val ip = json.takeIf { !it.isNull("ip") }?.optString("ip")
+        val port = json.takeIf { !it.isNull("port") }?.optInt("port")?.toString()
+        val endpointId = json.takeIf { !it.isNull("endpoint_id") }?.optString("endpoint_id")
+
+        viewModelScope.launch {
+            prefs.mode.update(mode)
+            ip?.let { prefs.ip.update(it) }
+            port?.let { prefs.port.update(it) }
+            endpointId?.let { prefs.endpointId.update(it) }
+            connectRequested.value = true
+        }
     }
 
     fun setIpPort(ip: String, port: String) {

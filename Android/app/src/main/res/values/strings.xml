@@ -47,6 +47,7 @@
     <string name="invalid_ip_port">IP:PORT invalid</string>
     <string name="invalid_port">PORT invalid</string>
     <string name="invalid_endpoint_id">Endpoint ID invalid</string>
+    <string name="invalid_connection_link">Invalid connection link</string>
 
     <string name="error">Error\n</string>
     <string name="failed_to_connect">Failed to connect</string>
