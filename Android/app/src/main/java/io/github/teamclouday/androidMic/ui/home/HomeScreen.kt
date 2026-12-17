@@ -1,5 +1,10 @@
 package io.github.teamclouday.androidMic.ui.home
 
+import android.Manifest
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -329,21 +334,59 @@ private fun ConnectButton(
         }
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.isScanning.value = true
+        } else {
+            vm.uiHelper.makeToast(vm.uiHelper.getString(R.string.camera_permission_required))
+        }
+    }
+
+    if (vm.isScanning.value) {
+        QrScanner(
+            onResult = { uri ->
+                vm.isScanning.value = false
+                vm.handleConnectionUri(uri)
+            },
+            onDismiss = { vm.isScanning.value = false }
+        )
+    }
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
 
-        ManagerButton(
-            onClick = { onConnectClick() },
-            text =
-                if (vm.isStreamStarted.value)
-                    stringResource(id = R.string.disconnect)
-                else
-                    stringResource(id = R.string.connect),
-            enabled = vm.isButtonConnectClickable.value
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // balances the scan button so the connect button stays centered
+            Spacer(modifier = Modifier.width(48.dp))
+
+            ManagerButton(
+                onClick = { onConnectClick() },
+                text =
+                    if (vm.isStreamStarted.value)
+                        stringResource(id = R.string.disconnect)
+                    else
+                        stringResource(id = R.string.connect),
+                enabled = vm.isButtonConnectClickable.value
+            )
+
+            IconButton(
+                onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                enabled = vm.isButtonConnectClickable.value
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.QrCodeScanner,
+                    contentDescription = stringResource(id = R.string.scan_qr_code)
+                )
+            }
+        }
     }
 }
 

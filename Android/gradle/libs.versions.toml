@@ -5,6 +5,8 @@ kotlin = "2.4.0"
 protobuf = "0.10.0"
 protobuf-kotlin = "4.35.1"
 ktx-lifecycle = "2.11.0"
+camerax = "1.7.0"
+zxing-cpp = "3.2.2"
 
 [libraries]
 # AndroidX Core
@@ -30,6 +32,13 @@ compose-material-icons-extended = { group = "androidx.compose.material", name = 
 protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version.ref = "protobuf" }
 protobuf-java-lite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobuf-kotlin" }
 iroh-android = { module = "computer.iroh:iroh-android", version.ref = "iroh-android" }
+
+# QR scanning
+zxing-cpp = { module = "io.github.zxing-cpp:android", version.ref = "zxing-cpp" }
+camerax-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+camerax-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 
 # Test
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version = "1.11.0" }

@@ -48,6 +48,10 @@
     <string name="invalid_port">PORT invalid</string>
     <string name="invalid_endpoint_id">Endpoint ID invalid</string>
     <string name="invalid_connection_link">Invalid connection link</string>
+    <string name="scan_qr_code">Scan QR code</string>
+    <string name="scan_qr_hint">Point the camera at the QR code shown in the PC app</string>
+    <string name="camera_permission_required">Camera permission is required to scan QR codes</string>
+    <string name="close">Close</string>
 
     <string name="error">Error\n</string>
     <string name="failed_to_connect">Failed to connect</string>

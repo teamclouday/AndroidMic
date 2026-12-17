@@ -164,6 +164,8 @@ class MainViewModel : ViewModel() {
     // set when a connection link was applied; the UI starts the stream once it is ready
     val connectRequested = mutableStateOf(false)
 
+    val isScanning = mutableStateOf(false)
+
     // handles androidmic[-dev]://connect?data=<urlencoded json>
     fun handleConnectionUri(uri: Uri) {
         val json = try {

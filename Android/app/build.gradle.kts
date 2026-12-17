@@ -148,6 +148,13 @@ dependencies {
     implementation(libs.protobuf.gradle.plugin)
     implementation(libs.iroh.android)
 
+    // QR scanning
+    implementation(libs.zxing.cpp)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+
     // unit test
     testImplementation(libs.test.junit.ktx)
 
