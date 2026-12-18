@@ -122,14 +122,17 @@ impl StreamerTrait for AdbStreamer {
 impl Drop for AdbStreamer {
     fn drop(&mut self) {
         let port = self.tcp_streamer.port;
-        tokio::spawn(async move {
-            let devices: Vec<String> = get_connected_devices().await.unwrap_or_default();
 
-            for device_id in devices {
-                if let Err(e) = remove_adb_reverse_proxy(&device_id, port).await {
-                    warn!("cannot remove adb proxy for device {device_id}: {e}");
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let devices: Vec<String> = get_connected_devices().await.unwrap_or_default();
+
+                for device_id in devices {
+                    if let Err(e) = remove_adb_reverse_proxy(&device_id, port).await {
+                        warn!("cannot remove adb proxy for device {device_id}: {e}");
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 }

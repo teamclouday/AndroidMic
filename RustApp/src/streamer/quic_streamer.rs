@@ -280,6 +280,19 @@ impl QuicStreamer {
     }
 }
 
+impl Drop for QuicStreamer {
+    fn drop(&mut self) {
+        let endpoint = self.endpoint.clone();
+        self.connection = None;
+
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                endpoint.close().await;
+            });
+        }
+    }
+}
+
 impl StreamerTrait for QuicStreamer {
     fn reconfigure_stream(&mut self, stream_config: AudioStream) {
         self.stream_config = stream_config;
