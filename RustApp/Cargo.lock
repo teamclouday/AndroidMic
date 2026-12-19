@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "android-mic"
-version = "2.2.12"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "async-stream",

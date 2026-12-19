@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.teamclouday.AndroidMic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 28
-        versionName = "2.2.12"
+        versionCode = 29
+        versionName = "2.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         manifestPlaceholders["urlScheme"] = "androidmic"
