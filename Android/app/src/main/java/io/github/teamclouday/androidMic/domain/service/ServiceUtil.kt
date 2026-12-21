@@ -25,7 +25,7 @@ class MessageUi(private val ctx: ForegroundService) {
     }
 
 
-    fun getNotification(isMuted: Boolean): Notification {
+    fun getNotification(isMuted: Boolean, waiting: Boolean = false): Notification {
         // launch activity
         val launchIntent = Intent(ctx, MainActivity::class.java).apply {
             flags =
@@ -48,7 +48,8 @@ class MessageUi(private val ctx: ForegroundService) {
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(ctx.getString(R.string.app_name))
-            .setContentText(ctx.getString(R.string.notification_info))
+            .setOnlyAlertOnce(true)
+            .setContentText(ctx.getString(if (waiting) R.string.retry_wait else R.string.notification_info))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pLaunchIntent)
             .setOngoing(true)

@@ -80,4 +80,6 @@
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
 
+    <string name="retry_tcp">Auto-reconnect (Wi-Fi TCP)</string>
+    <string name="retry_wait">Mic paused. Reconnecting… Tap Stop to cancel.</string>
 </resources>
