@@ -103,22 +103,18 @@ impl AudioDevice {
     }
 }
 
-/// Lists the output devices of a host. If that fails, the list is empty and the
-/// second value is a message for the log.
+/// Lists the output devices of a host, or returns a message for the log.
 fn get_audio_devices(
     audio_host: &impl HostTrait<Device = Device>,
-) -> (Vec<AudioDevice>, Option<String>) {
+) -> Result<Vec<AudioDevice>, String> {
     match audio_host.output_devices() {
-        Ok(devices) => (
-            devices
-                .filter_map(|device| AudioDevice::new(device).ok())
-                .collect(),
-            None,
-        ),
+        Ok(devices) => Ok(devices
+            .filter_map(|device| AudioDevice::new(device).ok())
+            .collect()),
         Err(e) => {
             let message = format!("Failed to list audio devices: {e}");
             error!("{message}");
-            (Vec::new(), Some(message))
+            Err(message)
         }
     }
 }
@@ -501,7 +497,11 @@ impl Application for AppState {
         // initialize audio device
         let audio_host = cpal::default_host();
 
-        let (audio_devices, audio_devices_error) = get_audio_devices(&audio_host);
+        let mut audio_devices_error = None;
+        let audio_devices = get_audio_devices(&audio_host).unwrap_or_else(|e| {
+            audio_devices_error = Some(e);
+            Vec::new()
+        });
         let audio_device = match &flags.config.data().device_id {
             Some(id) => {
                 match audio_devices
@@ -678,10 +678,12 @@ impl Application for AppState {
                 let audio_host =
                     cpal::host_from_id(self.audio_host.id()).unwrap_or(cpal::default_host());
 
-                let (audio_devices, error) = get_audio_devices(&audio_host);
-                self.audio_devices = audio_devices;
-                if let Some(e) = error {
-                    return self.add_log(&e);
+                match get_audio_devices(&audio_host) {
+                    Ok(audio_devices) => self.audio_devices = audio_devices,
+                    Err(e) => {
+                        self.audio_devices.clear();
+                        return self.add_log(&e);
+                    }
                 }
             }
             AppMsg::RefreshNetworkAdapters => {
@@ -796,10 +798,12 @@ impl Application for AppState {
             #[cfg(target_os = "linux")]
             AppMsg::SelectedHost(selected_host) => {
                 self.audio_host = cpal::host_from_id(selected_host).unwrap_or(cpal::default_host());
-                let (audio_devices, error) = get_audio_devices(&self.audio_host);
-                self.audio_devices = audio_devices;
-                if let Some(e) = error {
-                    return self.add_log(&e);
+                match get_audio_devices(&self.audio_host) {
+                    Ok(audio_devices) => self.audio_devices = audio_devices,
+                    Err(e) => {
+                        self.audio_devices.clear();
+                        return self.add_log(&e);
+                    }
                 }
             }
             AppMsg::Adapter(adapter) => {
@@ -1299,9 +1303,8 @@ mod audio_device_list_tests {
 
     #[test]
     fn listing_failure_is_reported_instead_of_panicking() {
-        let (devices, error) = get_audio_devices(&BrokenHost);
+        let error = get_audio_devices(&BrokenHost).err().unwrap();
 
-        assert!(devices.is_empty());
-        assert!(error.unwrap().contains("invalid format encoding"));
+        assert!(error.contains("invalid format encoding"));
     }
 }
