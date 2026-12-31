@@ -12,13 +12,12 @@ import io.github.teamclouday.androidMic.domain.service.CommandData
 import io.github.teamclouday.androidMic.utils.toBigEndianU32
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.SocketTimeoutException
 
 class TcpStreamer(
     private val scope: CoroutineScope,
@@ -111,9 +110,9 @@ class TcpStreamer(
                     socket!!.outputStream.flush()
                 } catch (e: IOException) {
                     Log.d(tag, "${e.message}")
-                    delay(5)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     disconnect()
-                    tx.send(CommandData(Command.StopStream).toCommandMsg())
+                    tx.send(CommandData(Command.ConnectionLost).toCommandMsg())
                 } catch (e: Exception) {
                     Log.d(tag, "${e.message}")
                 }
@@ -164,9 +163,7 @@ class TcpStreamer(
             socket.soTimeout = timeout
             socket
         } catch (e: IOException) {
-            Log.d(tag, "connect [Socket]: ${e.message}")
-            null
-        } catch (e: SocketTimeoutException) {
+            runCatching { socket.close() }
             Log.d(tag, "connect [Socket]: ${e.message}")
             null
         }

@@ -42,6 +42,7 @@ private const val ID_FORCE_UNPROCESSED: String = "ID_FORCE_UNPROCESSED"
 enum class Command {
     StartStream,
     StopStream,
+    ConnectionLost,
     GetStatus,
 
     // called when the ui is bind

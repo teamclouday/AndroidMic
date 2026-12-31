@@ -45,10 +45,89 @@ const val UNMUTE_ACTION = "UNMUTE_ACTION"
 class ForegroundService : Service() {
     private val scope = CoroutineScope(Dispatchers.Default)
 
+    private val prefs by lazy { getSharedPreferences("connection", MODE_PRIVATE) }
+    private var lastSession: CommandData? = null
+    private val retry = RetryWindow()
+    private val waiting get() = retry.waiting
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "retry_tcp" && !prefs.getBoolean(key, false)) {
+            serviceHandler.post { if (waiting) stopStream(null) }
+        }
+    }
+
+    private fun cancelRetry() {
+        retry.cancel()
+        lastSession = null
+    }
+
+    private fun connectionLost() {
+        // Ignore late errors from a previous socket after Stop or a new connection.
+        if (waiting || !states.isStreamStarted || managerStream?.isConnected() == true) return
+        val session = lastSession
+        if (session?.mode != Mode.WIFI || !prefs.getBoolean("retry_tcp", false)) {
+            stopStream(null)
+            return
+        }
+        val token = retry.begin()
+        shutdownAudio()
+        managerStream?.shutdown()
+        managerStream = null
+        releaseWifiLocks()
+        // Keep the foreground service and Disconnect button active, not the recorder.
+        updateNotification()
+        reply(uiMessenger, ResponseData(msg = getString(R.string.retry_wait)))
+        scheduleRetry(session, token)
+    }
+
+    private fun scheduleRetry(session: CommandData, token: Int) {
+        serviceHandler.postDelayed({
+            if (!retry.accepts(token, true)) return@postDelayed
+            if (!prefs.getBoolean("retry_tcp", false)) {
+                stopStream(null)
+                return@postDelayed
+            }
+            scope.launch(Dispatchers.IO) {
+                var candidate: MicStreamManager? = null
+                val ok = try {
+                    val stream = MicStreamManager(applicationContext, scope, Mode.WIFI, session.ip, session.port, null)
+                    candidate = stream
+                    stream.connect() && stream.isConnected()
+                } catch (_: Exception) { false }
+                val connected = candidate
+                val posted = serviceHandler.post {
+                    if (!retry.accepts(token, prefs.getBoolean("retry_tcp", false))) {
+                        connected?.shutdown()
+                    } else if (!ok || connected == null) {
+                        connected?.shutdown()
+                        retry.backOff()
+                        scheduleRetry(session, token)
+                    } else {
+                        managerStream = connected
+                        retry.cancel()
+                        try {
+                            if (!startAudio(session, uiMessenger)) {
+                                stopStream(null)
+                                return@post
+                            }
+                            connected.start(managerAudio!!.audioStream(), serviceMessenger)
+                            acquireWifiLocks()
+                            reply(uiMessenger, ResponseData(msg = getString(R.string.connected_device) + connected.getInfo(),
+                                isConnected = true, isMuted = states.isMuted))
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Cannot resume microphone", e)
+                            stopStream(null)
+                        }
+                    }
+                }
+                if (!posted) connected?.shutdown()
+            }
+        }, retry.delayMs)
+    }
+
     fun updateNotification() {
         val notificationManager =
             getSystemService(NotificationManager::class.java)
-        val notification = messageui.getNotification(states.isMuted)
+        val notification = messageui.getNotification(states.isMuted, waiting)
         notificationManager.notify(NOTIF_ID, notification)
     }
 
@@ -60,6 +139,7 @@ class ForegroundService : Service() {
             when (Command.entries[msg.what]) {
                 Command.StartStream -> startStream(commandData, msg.replyTo)
                 Command.StopStream -> stopStream(msg.replyTo)
+                Command.ConnectionLost -> connectionLost()
                 Command.GetStatus -> getStatus(msg.replyTo)
                 Command.BindCheck -> {
                     uiMessenger = msg.replyTo
@@ -82,7 +162,7 @@ class ForegroundService : Service() {
     }
 
     private fun reply(replyTo: Messenger?, resp: ResponseData) {
-        replyTo?.send(resp.toResponseMsg())
+        try { replyTo?.send(resp.toResponseMsg()) } catch (_: android.os.RemoteException) { }
     }
 
     private lateinit var handlerThread: HandlerThread
@@ -99,7 +179,7 @@ class ForegroundService : Service() {
     private lateinit var messageui: MessageUi
 
     // This field is true if the UI is running
-    private var isBind = false
+    @Volatile private var isBind = false
     private var uiMessenger: Messenger? = null
 
 
@@ -124,6 +204,7 @@ class ForegroundService : Service() {
             notificationManager.createNotificationChannel(channel)
         }
         messageui = MessageUi(this)
+        prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
     }
 
     // note that onBind is only called on the first call of bind()
@@ -135,14 +216,14 @@ class ForegroundService : Service() {
         return serviceMessenger.binder
     }
 
-    private var serviceShouldStop = false
+    @Volatile private var serviceShouldStop = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "onStartCommand")
         when (intent?.action) {
             STOP_STREAM_ACTION -> {
                 Log.d(TAG, "STOP_STREAM_ACTION")
-                stopStream(null)
+                serviceHandler.post { stopStream(null) }
             }
 
             BIND_SERVICE_ACTION -> {
@@ -183,20 +264,23 @@ class ForegroundService : Service() {
             serviceShouldStop = true
             scope.launch {
                 delay(3000.milliseconds)
-                if (serviceShouldStop)
-                    stopService()
+                serviceHandler.post {
+                    if (serviceShouldStop && !isBind && !states.isStreamStarted) stopSelf()
+                }
             }
         }
         return true
     }
 
     override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onDestroy()
         Log.d(TAG, "onDestroy")
         stopService()
     }
 
     private fun stopService() {
+        cancelRetry()
         Log.d(TAG, "stopService")
         managerAudio?.shutdown()
         managerAudio = null
@@ -283,6 +367,7 @@ class ForegroundService : Service() {
             serviceMessenger
         )
 
+        lastSession = msg.copy()
         states.isStreamStarted = true
         if (msg.mode == Mode.WIFI || msg.mode == Mode.UDP) {
             acquireWifiLocks()
@@ -302,6 +387,7 @@ class ForegroundService : Service() {
 
     // stop streaming
     fun stopStream(replyTo: Messenger?) {
+        cancelRetry()
         Log.d(TAG, "stopStream")
 
         stopAudio(replyTo)
@@ -318,7 +404,7 @@ class ForegroundService : Service() {
         )
 
         if (!isBind) {
-            stopService()
+            stopSelf()
         }
     }
 
@@ -355,7 +441,7 @@ class ForegroundService : Service() {
 
 
     // start mic
-    private fun startAudio(msg: CommandData, replyTo: Messenger): Boolean {
+    private fun startAudio(msg: CommandData, replyTo: Messenger?): Boolean {
         // check audio state
         if (states.isAudioStarted) {
             reply(replyTo, ResponseData(msg = this.getString(R.string.microphone_already_started)))
@@ -381,6 +467,7 @@ class ForegroundService : Service() {
             return false
         }
 
+        if (states.isMuted) managerAudio?.mute()
         managerAudio?.start()
 
         // we need to start in foreground to use the mic

@@ -360,6 +360,20 @@ private fun ConnectButton(
         verticalArrangement = Arrangement.Center
     ) {
 
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val prefs = androidx.compose.runtime.remember {
+            context.getSharedPreferences("connection", android.content.Context.MODE_PRIVATE)
+        }
+        val reconnect = androidx.compose.runtime.remember {
+            mutableStateOf(prefs.getBoolean("retry_tcp", false))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.retry_tcp))
+            Switch(checked = reconnect.value, onCheckedChange = {
+                prefs.edit().putBoolean("retry_tcp", it).apply()
+                reconnect.value = it
+            })
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -368,7 +382,7 @@ private fun ConnectButton(
             Spacer(modifier = Modifier.width(48.dp))
 
             ManagerButton(
-                onClick = { onConnectClick() },
+                onClick = { if (vm.isStreamStarted.value) vm.onConnectButton() else onConnectClick() },
                 text =
                     if (vm.isStreamStarted.value)
                         stringResource(id = R.string.disconnect)

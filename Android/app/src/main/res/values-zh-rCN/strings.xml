@@ -64,4 +64,6 @@
     <string name="stop_streaming">停止推流</string>
     <string name="stop_recording">停止录制</string>
 
+    <string name="retry_tcp">Wi-Fi 自动重连（TCP）</string>
+    <string name="retry_wait">连接中断，已暂停收音。正在重连，点停止可取消。</string>
 </resources>
