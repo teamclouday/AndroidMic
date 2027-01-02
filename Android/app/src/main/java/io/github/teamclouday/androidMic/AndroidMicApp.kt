@@ -57,17 +57,35 @@ class AndroidMicApp : Application() {
         }
     }
 
+    private var boundClientCount = 0
+    private var isServiceRegistered = false
+
     // start and bind to service
     fun bindService() {
+        boundClientCount++
+        if (isServiceRegistered) {
+            return
+        }
         val intent = Intent(this, ForegroundService::class.java).apply {
             action = BIND_SERVICE_ACTION
         }
         startService(intent)
-        bindService(intent, mConnection, BIND_AUTO_CREATE)
+        isServiceRegistered = bindService(intent, mConnection, BIND_AUTO_CREATE)
     }
 
     fun unBindService() {
-        unbindService(mConnection)
+        if (boundClientCount > 0) {
+            boundClientCount--
+        }
+        if (boundClientCount > 0 || !isServiceRegistered) {
+            return
+        }
+        isServiceRegistered = false
+        try {
+            unbindService(mConnection)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Service connection was already unregistered", e)
+        }
         service = null
         isBound = false
     }
