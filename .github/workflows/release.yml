@@ -71,7 +71,7 @@ jobs:
             rustup target add x86_64-unknown-linux-gnu
             rustup component add rust-src --toolchain stable
           elif [[ "${{ matrix.platform }}" == "windows" ]]; then
-            rustup target add i686-pc-windows-msvc x86_64-pc-windows-msvc
+            rustup target add i686-pc-windows-msvc x86_64-pc-windows-msvc aarch64-pc-windows-msvc
           elif [[ "${{ matrix.platform }}" == "macos" ]]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
           fi
@@ -101,6 +101,16 @@ jobs:
           just build-release --target i686-pc-windows-msvc
           cargo packager -r -f nsis --target i686-pc-windows-msvc
 
+      # If this step fails, the release goes on without the ARM64 installer
+      - name: Package (Windows ARM64)
+        if: matrix.platform == 'windows'
+        continue-on-error: true
+        timeout-minutes: 60
+        working-directory: ./RustApp
+        run: |
+          just build-release --target aarch64-pc-windows-msvc
+          cargo packager -r -f nsis --target aarch64-pc-windows-msvc
+
       - name: Package (macOS)
         if: matrix.platform == 'macos'
         working-directory: ./RustApp
@@ -128,6 +138,7 @@ jobs:
           path: |
             ./RustApp/target/x86_64-pc-windows-msvc/release/*setup.exe
             ./RustApp/target/i686-pc-windows-msvc/release/*setup.exe
+            ./RustApp/target/aarch64-pc-windows-msvc/release/*setup.exe
           if-no-files-found: warn
 
       # For macOS
